@@ -121,8 +121,7 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
         let isDarkBar = (match == .darkAqua || match == .vibrantDark)
 
         let image = StatusBarRenderer.renderStatusImage(
-            codex: store.codexMenuSummary,
-            agy: store.agyMenuSummary,
+            items: store.activeMenuBarSummaries,
             style: store.menuBarStyle,
             alwaysColorize: store.alwaysColorizeMenuBar,
             isDarkMenuBar: isDarkBar

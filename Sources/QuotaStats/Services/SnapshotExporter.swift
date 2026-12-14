@@ -87,6 +87,29 @@ enum SnapshotExporter {
             updatedAt: now.addingTimeInterval(-8)
         )
 
+        store.grokBot = GrokBotSnapshot(
+            isInstalled: true,
+            isSignedIn: true,
+            planName: "PREMIUM",
+            isTrial: false,
+            isTeamSeat: false,
+            prepaidBalanceCents: 0,
+            buckets: [
+                QuotaWindowBucket(
+                    id: "grokbot-weekly",
+                    label: "每週共享限額",
+                    shortLabel: "7d",
+                    remainingFraction: 0.94,
+                    windowDurationSeconds: 7 * 24 * 3600,
+                    resetDate: now.addingTimeInterval(7 * 24 * 3600 * 0.72)
+                )
+            ],
+            cacheReadAt: now.addingTimeInterval(-420),
+            appVersion: "1.11.1",
+            errorMessage: nil,
+            updatedAt: now.addingTimeInterval(-8)
+        )
+
         store.antigravity = AntigravitySnapshot(
             groups: [
                 AntigravityGroupSnapshot(
@@ -137,6 +160,29 @@ enum SnapshotExporter {
                 )
             ],
             isFromOfflineCache: false,
+            errorMessage: nil,
+            updatedAt: now.addingTimeInterval(-8)
+        )
+
+        store.grokBot = GrokBotSnapshot(
+            isInstalled: true,
+            isSignedIn: true,
+            planName: "PREMIUM",
+            isTrial: false,
+            isTeamSeat: false,
+            prepaidBalanceCents: 0,
+            buckets: [
+                QuotaWindowBucket(
+                    id: "grokbot-weekly",
+                    label: "每週共享限額",
+                    shortLabel: "7d",
+                    remainingFraction: 0.94,
+                    windowDurationSeconds: 7 * 24 * 3600,
+                    resetDate: now.addingTimeInterval(7 * 24 * 3600 * 0.72)
+                )
+            ],
+            cacheReadAt: now.addingTimeInterval(-420),
+            appVersion: "1.11.1",
             errorMessage: nil,
             updatedAt: now.addingTimeInterval(-8)
         )
@@ -399,22 +445,20 @@ enum SnapshotExporter {
 
         let rows: [StripRow] = [
             StripRow(
-                caption: "預設（雙行＋進度條 · 深色系統列 · 含 100% 三位數寬度驗證）",
+                caption: "預設三欄並排（雙行＋進度條 · 深色系統列 · 含 100% 寬度驗證）",
                 isDarkBar: true,
                 image: StatusBarRenderer.renderStatusImage(
-                    codex: liveStore.codexMenuSummary,
-                    agy: fullHundredAgy,
+                    items: [liveStore.codexMenuSummary, fullHundredAgy, liveStore.grokMenuSummary],
                     style: .barWithText,
                     alwaysColorize: false,
                     isDarkMenuBar: true
                 )
             ),
             StripRow(
-                caption: "預設（雙行＋進度條 · 淺色系統列 · 額度健康原生單色）",
+                caption: "預設三欄並排（雙行＋進度條 · 淺色系統列 · 額度健康原生單色）",
                 isDarkBar: false,
                 image: StatusBarRenderer.renderStatusImage(
-                    codex: liveStore.codexMenuSummary,
-                    agy: liveStore.agyMenuSummary,
+                    items: liveStore.activeMenuBarSummaries,
                     style: .barWithText,
                     alwaysColorize: false,
                     isDarkMenuBar: false
@@ -424,8 +468,7 @@ enum SnapshotExporter {
                 caption: "低額度預警（≤25% 琥珀黃 & ≤10% 警示紅自動亮燈）",
                 isDarkBar: true,
                 image: StatusBarRenderer.renderStatusImage(
-                    codex: alertStore.codexMenuSummary,
-                    agy: alertStore.agyMenuSummary,
+                    items: alertStore.activeMenuBarSummaries,
                     style: .barWithText,
                     alwaysColorize: false,
                     isDarkMenuBar: true
@@ -435,8 +478,7 @@ enum SnapshotExporter {
                 caption: "樣式切換：極簡雙行百分比（最省瀏海右側寬度）",
                 isDarkBar: true,
                 image: StatusBarRenderer.renderStatusImage(
-                    codex: liveStore.codexMenuSummary,
-                    agy: liveStore.agyMenuSummary,
+                    items: liveStore.activeMenuBarSummaries,
                     style: .compactText,
                     alwaysColorize: false,
                     isDarkMenuBar: true
@@ -446,8 +488,7 @@ enum SnapshotExporter {
                 caption: "樣式切換：迷你圓環量表（支援平時常駐狀態色）",
                 isDarkBar: true,
                 image: StatusBarRenderer.renderStatusImage(
-                    codex: liveStore.codexMenuSummary,
-                    agy: alertStore.agyMenuSummary,
+                    items: [liveStore.codexMenuSummary, alertStore.agyMenuSummary, alertStore.grokMenuSummary],
                     style: .ringWithText,
                     alwaysColorize: true,
                     isDarkMenuBar: true
@@ -594,6 +635,29 @@ enum SnapshotExporter {
             errorMessage: nil,
             updatedAt: now.addingTimeInterval(-25)
         )
+
+        store.grokBot = GrokBotSnapshot(
+            isInstalled: true,
+            isSignedIn: true,
+            planName: "PREMIUM",
+            isTrial: false,
+            isTeamSeat: false,
+            prepaidBalanceCents: 1500,
+            buckets: [
+                QuotaWindowBucket(
+                    id: "grokbot-weekly",
+                    label: "每週共享限額",
+                    shortLabel: "7d",
+                    remainingFraction: 0.19,
+                    windowDurationSeconds: 7 * 24 * 3600,
+                    resetDate: now.addingTimeInterval(7 * 24 * 3600 * 0.50)
+                )
+            ],
+            cacheReadAt: now.addingTimeInterval(-120),
+            appVersion: "1.11.1",
+            errorMessage: nil,
+            updatedAt: now.addingTimeInterval(-25)
+        )
         return store
     }
 
@@ -619,6 +683,19 @@ enum SnapshotExporter {
             groups: [],
             isFromOfflineCache: true,
             errorMessage: "agy 尚未登入或網路連線中斷，請檢查認證狀態",
+            updatedAt: now
+        )
+        store.grokBot = GrokBotSnapshot(
+            isInstalled: true,
+            isSignedIn: false,
+            planName: "GROK",
+            isTrial: false,
+            isTeamSeat: false,
+            prepaidBalanceCents: 0,
+            buckets: [],
+            cacheReadAt: nil,
+            appVersion: "1.11.1",
+            errorMessage: "Grok Bot 尚未登入帳號，請開啟 Grok Bot 完成登入",
             updatedAt: now
         )
         return store

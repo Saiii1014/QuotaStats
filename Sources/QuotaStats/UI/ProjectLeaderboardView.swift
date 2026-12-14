@@ -210,10 +210,17 @@ struct ProjectLeaderboardView: View {
 
     // MARK: - 專案清單主體（錨定穩定視口高度、避免列腰斬並提供明確捲動軌道與底部漸層遮罩）
 
+    private var grokSectionActiveInOverview: Bool {
+        if store.showGrokInMenuBar { return true }
+        if let grok = store.grokBot, grok.isInstalled { return true }
+        return false
+    }
+
     @ViewBuilder
     private var projectListContent: some View {
-        let visibleCap = 8
+        let visibleCap = grokSectionActiveInOverview ? 9 : 8
         let isScrollable = records.count > visibleCap
+        let rowVerticalPad: CGFloat = (isScrollable && grokSectionActiveInOverview) ? 11.1 : 9.5
 
         let rowsStack = VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(records.enumerated()), id: \.element.id) { idx, record in
@@ -224,7 +231,7 @@ struct ProjectLeaderboardView: View {
                 )
                 .padding(.leading, 15)
                 .padding(.trailing, isScrollable ? 18 : 15)
-                .padding(.vertical, 9.5)
+                .padding(.vertical, rowVerticalPad)
 
                 if idx < records.count - 1 {
                     Rectangle()
@@ -237,8 +244,8 @@ struct ProjectLeaderboardView: View {
         }
 
         if isScrollable {
-            // 524pt 使面板總高精確對齊首頁「額度總覽」（674pt / 1348px），且完整呈現整數 8 列（零進度軌腰斬）
-            let viewportHeight: CGFloat = 524
+            // 動態對齊首頁「額度總覽」總高度（含 Grok Bot 時為 609pt -> 面板總高 759pt/1518px，不含時為 524pt -> 674pt/1348px），且完整呈現整數列零腰斬
+            let viewportHeight: CGFloat = grokSectionActiveInOverview ? 609 : 524
 
             ZStack(alignment: .bottom) {
                 ScrollView(.vertical, showsIndicators: false) {

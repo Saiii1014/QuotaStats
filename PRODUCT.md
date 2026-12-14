@@ -12,32 +12,33 @@ delegated: 原生 macOS 獨立應用程式（Swift 6 + AppKit `NSStatusItem` / `
 
 ## Users
 
-日常高頻同時使用 OpenAI Codex CLI 與 Google Antigravity (`agy` / Antigravity IDE) 進行軟體開發與多代理協作的重度開發者（macOS Apple Silicon 環境，已習慣 `Stats.app` 的系統列即時硬體監控工作流）。在長時間重構或代理密集執行期間，需要隨時掌握兩大平台的滾動額度剩餘比例與回血重置時機，避免在關鍵開發中途無預警撞上限流牆。
+日常高頻同時使用 OpenAI Codex CLI、Google Antigravity (`agy` / Antigravity IDE) 與 xAI Grok Bot (`Grok Bot.app`) 進行軟體開發與多代理協作的重度開發者（macOS Apple Silicon 環境，已習慣 `Stats.app` 的系統列即時硬體監控工作流）。在長時間重構或代理密集執行期間，需要隨時掌握三大平台的滾動額度剩餘比例與回血重置時機，避免在關鍵開發中途無預警撞上限流牆。
 
 ## Product Purpose
 
 `QuotaStats` 是一款常駐於 macOS 右上角 Menu Bar 的原生 AI 額度與 Token 儀表板工具。
 核心目標：
-1. **不點開即掌握瓶頸**：在系統列以 `Stats.app` 風格緊湊並排顯示 `CDX` 與 `AGY` 的短板剩餘百分比與迷你進度條，平時保持原生單色低調融入系統列，低於警戒值（≤25% 琥珀黃、≤10% 警示紅）才亮色提醒。
-2. **一秒判讀配速安全**：點開原生毛玻璃面板即可同時檢視 Codex 與 Antigravity（Gemini 模型池、Claude/GPT 模型池）的 5 小時與每週剩餘額度、精確回血倒數，並透過軌道上的「時間基準刻度」直觀比對剩餘額度與剩餘時間（落後刻度時自動推算預計耗盡時間）。
-3. **零額外 Token 消耗**：全程僅透過官方 `agy usage --json`、`codex app-server --stdio` 帳號介面與本地 `~/.codex/sessions` 日誌讀取額度、Credits 餘額及近 7 日 Token 用量，絕不觸發任何模型推論計費。
+1. **不點開即掌握瓶頸**：在系統列以 `Stats.app` 風格緊湊並排顯示 `CDX`、`AGY` 與 `GRK` 的短板剩餘百分比與迷你進度條（設定內可自由勾選要顯示哪些平台），平時保持原生單色低調融入系統列，低於警戒值（≤25% 琥珀黃、≤10% 警示紅）才亮色提醒。
+2. **一秒判讀配速安全**：點開原生毛玻璃面板即可同時檢視 Codex、Antigravity（Gemini 模型池、Claude/GPT 模型池）與 Grok Bot（每週共享限額）的剩餘額度、精確回血倒數，並透過軌道上的「時間基準刻度」直觀比對剩餘額度與剩餘時間（落後刻度時自動推算預計耗盡時間）。
+3. **零額外 Token 消耗**：全程僅透過官方 `agy usage --json`、`codex app-server --stdio` 帳號介面、本地 `~/.codex/sessions` 日誌與 `Grok Bot` 本地持久快取讀取額度、Credits 餘額及近 7 日 Token 用量，絕不觸發任何模型推論計費。
 
 ## Positioning
 
-結合雙平台官方零消耗即時查詢與「剩餘額度 vs. 剩餘時間基準刻度」雙重配速視覺化的原生 macOS 系統列儀表板——不只告訴你還剩幾 %，更直接回答「照現在的速度在下次重置前會不會見底」。
+結合三大 AI 平台零消耗額度同步與「剩餘額度 vs. 剩餘時間基準刻度」雙重配速視覺化的原生 macOS 系統列儀表板——不只告訴你還剩幾 %，更直接回答「照現在的速度在下次重置前會不會見底」。
 
 ## Operating Context
 
 - 運行於 macOS Menu Bar（支援 MacBook Notch 緊湊寬度限制與深淺色系統外觀自動切換）。
-- 直接對接開發者本機已登入的 `~/.local/bin/codex`（含 `~/.codex/sessions` 本地日誌即時檔案監聽）與 `~/.local/bin/agy` CLI。
-- 安裝於 `/Applications/QuotaStats.app`，支援登入自動啟動（`SMAppService` / LaunchAgent）與休眠喚醒自動刷新。
+- 直接對接開發者本機已登入的 `~/.local/bin/codex`（含 `~/.codex/sessions` 本地日誌即時檔案監聽）、`~/.local/bin/agy` CLI 與 `Grok Bot.app` 本地持久快取。
+- 安裝於 `/Applications/QuotaStats.app`，支援登入自動啟動（LaunchAgent）與休眠喚醒自動刷新。
 
 ## Capabilities and Constraints
 
-- **Menu Bar 常駐顯示**：單一緊湊 `NSStatusItem` 並排呈現 `CDX` 與 `AGY` 兩欄（各自取該平台所有模型池與 5h/每週視窗中剩餘最低的短板百分比；偏好設定內可切換「雙行微縮＋迷你進度條」、「純雙行數字」、「迷你圓環」三種樣式，亦可鎖定特定模型池）。
+- **Menu Bar 常駐顯示**：單一緊湊 `NSStatusItem` 預設並排呈現 `CDX`、`AGY` 與 `GRK` 三欄（可於偏好設定自由勾選要顯示哪些平台，各自取該平台所有模型池與 5h/每週視窗中剩餘最低的短板百分比；設定內可切換「雙行微縮＋迷你進度條」、「純雙行數字」、「迷你圓環」三種樣式，亦可鎖定特定模型池）。
 - **雙重配速進度軌（Pace-Aware Meter）**：每條進度軌由左至右顯示剩餘額度（0–100%），並標繪當前視窗的「剩餘時間基準刻度」；色棒位於刻度右側代表配速充裕，落後於刻度左側代表超速燃燒並提示預計耗盡時間。
 - **Codex 深度數據**：顯示方案等級（如 `PRO`）、滾動額度剩餘 % 與重置時間、Credits 點數餘額、可用免費重置券數量，以及近 7 日每日 Token 消耗迷你柱狀圖與今日快取命中率明細。
 - **Antigravity 雙池明細**：完整呈現 `Gemini Models` 與 `Claude & GPT Models` 各自的 5 小時滾動限額與每週限額剩餘 %、重置倒數與配速狀態。
+- **Grok Bot 每週共享額度**：零網路開銷即時監聽讀取本機 `Grok Bot.app` 本地快取，呈現方案等級（如 `PREMIUM`／`TRIAL`）、預付儲值餘額、每週共享限額剩餘 %、重置倒數與雙重配速指標；未安裝時可於系統列自動或手動隱藏。
 - **跨平台專案 Token 排行（`額度總覽 ｜ 專案排行` 雙視圖）**：自動掃描近 30 日 Codex 本地 Sessions 與 Antigravity（IDE / CLI）對話 Transcripts，智慧收斂至 Git Repo／專案根目錄歸戶，支援「今日／7 日／30 日」與「全部／Codex／AGY」即時篩選、雙段構成比例條、快取命中率與一鍵於 Finder 開啟專案資料夾。
 - **智慧通知與離線韌性**：支援 ≤10% 低額度預警與滿血重置完成系統通知（可開關）；啟動瞬間載入本地上次快照，CLI 未登入或網路離線時提供清晰的恢復指引與本地日誌降級快照。
 

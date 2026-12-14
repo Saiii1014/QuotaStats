@@ -1,6 +1,6 @@
 # QuotaStats
 
-**QuotaStats** 是一款受 [Stats.app](https://github.com/exelban/stats) 啟發的原生 macOS Menu Bar 常駐小工具（Universal Binary，同時支援 Apple Silicon 與 Intel Mac），專為同時使用 **OpenAI Codex CLI** 與 **Google Antigravity (`agy`)** 的開發者打造。
+**QuotaStats** 是一款受 [Stats.app](https://github.com/exelban/stats) 啟發的原生 macOS Menu Bar 常駐小工具（Universal Binary，同時支援 Apple Silicon 與 Intel Mac），專為同時使用 **OpenAI Codex CLI**、**Google Antigravity (`agy`)** 與 **xAI Grok Bot (`Grok Bot.app`)** 的開發者打造。
 
 全程僅透過本機官方帳號查詢介面與本地 Session 日誌讀取額度，**0 額外模型 Token 消耗、0 第三方伺服器轉發**。
 
@@ -16,7 +16,8 @@
 
 ## 核心特色
 
-- **Stats 風格緊湊雙欄 Menu Bar (`CDX · AGY`)**
+- **Stats 風格緊湊多欄 Menu Bar (`CDX · AGY · GRK`)**
+  - **可自由開關各平台欄位**：預設自動偵測已安裝工具並排顯示，亦可於偏好設定隨時勾選／隱藏任一平台。
   - **智慧短板優先**：自動在各平台的「5 小時限額」、「每週限額」與多模型池中取**剩餘最低（最吃緊）**的百分比顯示，快撞牆前絕不漏看。
   - **平時隱形、危時亮燈**：額度充足（`> 25%`）時自動適應深淺色桌布維持 macOS 原生黑白單色；跌破 `25%` 轉為琥珀黃、跌破 `10%` 轉為警示紅。
   - **三種樣式即時切換**：支援「雙行標籤＋迷你進度條」、「極簡雙行百分比（最省筆電瀏海空間）」與「迷你圓環＋百分比」。
@@ -24,9 +25,10 @@
   - 每條額度進度軌上皆標繪當前週期的**垂直時間基準游標針（剩餘時間比例）**：
     - **色棒在游標針右側** → 額度儲備領先時間流逝（`儲備充裕` / `配速正常`）。
     - **色棒落後於游標針左側** → 消耗速度高於平均配速，自動轉為琥珀警示色並推算 **`超速 · 約 Xh Ym 後耗盡`**。
-- **完整雙平台明細與近 7 日 Token 趨勢**
+- **完整三平台明細與近 7 日 Token 趨勢**
   - **Codex**：顯示方案等級（如 `PRO`）、滾動視窗剩餘額度與重置倒數、Credits 點數餘額、可用重置券數量、近 7 日每日 Token 消耗柱狀圖，以及今日即時對話快取命中率。
   - **Antigravity**：完整拆解 `Gemini 模型池` 與 `Claude & GPT 模型池` 各自的 5 小時與每週剩餘額度及精確回血時間。
+  - **Grok Bot**：純本地唯讀並即時監聽 `Grok Bot.app` 快取，顯示方案（如 `PREMIUM`）、預付儲值、每週共享限額剩餘 %、回血倒數與配速預警。
 - **跨平台「專案 Token 排行」追蹤（`⌘2` 一鍵切換）**
   - 自動掃描本機 **Codex (`~/.codex/sessions`)** 與 **Antigravity IDE / CLI** 對話紀錄，智慧向上收斂至 Git Repo／專案根目錄歸戶。
   - 支援 **今日 ／ 7 日 ／ 30 日** 與 **全部 ／ Codex ／ AGY** 即時篩選，以雙段比例條同時呈現各專案的總消耗量、雙平台佔比、對話場次、快取命中率與一鍵於 Finder 開啟專案資料夾。

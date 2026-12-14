@@ -30,7 +30,11 @@ final class SessionFileWatcher {
         let now = Date()
         let comps = cal.dateComponents([.year, .month, .day], from: now)
 
-        var paths: [String] = ["\(home)/.codex/sessions"]
+        var paths: [String] = [
+            "\(home)/.codex/sessions",
+            "\(home)/Library/Application Support/Grok Bot",
+            "\(home)/Library/Application Support/Grok Bot/sand-client-persistence"
+        ]
         if let y = comps.year, let m = comps.month, let d = comps.day {
             paths.append(String(format: "%@/.codex/sessions/%04d/%02d/%02d", home, y, m, d))
         }
@@ -107,6 +111,7 @@ enum LaunchAtLoginManager {
 
         let plistDict: [String: Any] = [
             "Label": agentLabel,
+            "AssociatedBundleIdentifiers": [agentLabel],
             "ProgramArguments": [executablePath],
             "RunAtLoad": true,
             "KeepAlive": false,
@@ -141,6 +146,7 @@ final class QuotaNotificationManager {
     func evaluateTransitions(
         codex: CodexSnapshot?,
         antigravity: AntigravitySnapshot?,
+        grokBot: GrokBotSnapshot?,
         notificationsEnabled: Bool
     ) {
         var allItems: [(provider: String, bucket: QuotaWindowBucket)] = []
@@ -154,6 +160,11 @@ final class QuotaNotificationManager {
                 for b in g.buckets {
                     allItems.append(("Antigravity (\(g.title))", b))
                 }
+            }
+        }
+        if let grokBot, grokBot.isInstalled {
+            for b in grokBot.buckets {
+                allItems.append(("Grok Bot", b))
             }
         }
 

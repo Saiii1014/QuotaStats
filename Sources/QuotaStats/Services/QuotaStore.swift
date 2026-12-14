@@ -8,6 +8,7 @@ final class QuotaStore: ObservableObject {
 
     @Published var codex: CodexSnapshot?
     @Published var antigravity: AntigravitySnapshot?
+    @Published var grokBot: GrokBotSnapshot?
     @Published var projectUsage: ProjectUsageSnapshot?
     @Published var isRefreshing: Bool = false
     @Published var now: Date = Date()
@@ -40,6 +41,27 @@ final class QuotaStore: ObservableObject {
     @Published var agyScope: AgyBottleneckScope {
         didSet {
             defaults.set(agyScope.rawValue, forKey: Keys.agyScope)
+            onMenuBarAppearanceChanged?()
+        }
+    }
+
+    @Published var showCodexInMenuBar: Bool {
+        didSet {
+            defaults.set(showCodexInMenuBar, forKey: Keys.showCodexInMenuBar)
+            onMenuBarAppearanceChanged?()
+        }
+    }
+
+    @Published var showAgyInMenuBar: Bool {
+        didSet {
+            defaults.set(showAgyInMenuBar, forKey: Keys.showAgyInMenuBar)
+            onMenuBarAppearanceChanged?()
+        }
+    }
+
+    @Published var showGrokInMenuBar: Bool {
+        didSet {
+            defaults.set(showGrokInMenuBar, forKey: Keys.showGrokInMenuBar)
             onMenuBarAppearanceChanged?()
         }
     }
@@ -93,6 +115,9 @@ final class QuotaStore: ObservableObject {
         static let notificationsEnabled = "qs.notificationsEnabled"
         static let refreshIntervalMinutes = "qs.refreshIntervalMinutes"
         static let projectTimeRange = "qs.projectTimeRange"
+        static let showCodexInMenuBar = "qs.showCodexInMenuBar"
+        static let showAgyInMenuBar = "qs.showAgyInMenuBar"
+        static let showGrokInMenuBar = "qs.showGrokInMenuBar"
     }
 
     // MARK: - 初始化
@@ -102,6 +127,14 @@ final class QuotaStore: ObservableObject {
         self.menuBarStyle = MenuBarWidgetStyle(rawValue: defaults.string(forKey: Keys.menuBarStyle) ?? "") ?? .barWithText
         self.codexScope = CodexBottleneckScope(rawValue: defaults.string(forKey: Keys.codexScope) ?? "") ?? .allLowest
         self.agyScope = AgyBottleneckScope(rawValue: defaults.string(forKey: Keys.agyScope) ?? "") ?? .allLowest
+        self.showCodexInMenuBar = defaults.object(forKey: Keys.showCodexInMenuBar) as? Bool ?? true
+        self.showAgyInMenuBar = defaults.object(forKey: Keys.showAgyInMenuBar) as? Bool ?? true
+        if let savedGrok = defaults.object(forKey: Keys.showGrokInMenuBar) as? Bool {
+            self.showGrokInMenuBar = savedGrok
+        } else {
+            let grokPresent = mockMode || (GrokBotService.installedAppURL() != nil) || FileManager.default.fileExists(atPath: GrokBotService.persistenceDirectoryURL.path)
+            self.showGrokInMenuBar = grokPresent
+        }
         self.alwaysColorizeMenuBar = defaults.object(forKey: Keys.alwaysColorizeMenuBar) as? Bool ?? false
         self.notificationsEnabled = defaults.object(forKey: Keys.notificationsEnabled) as? Bool ?? true
         let savedMins = defaults.integer(forKey: Keys.refreshIntervalMinutes)
@@ -172,13 +205,39 @@ final class QuotaStore: ObservableObject {
         )
     }
 
-    var lastUpdatedDate: Date? {
-        switch (codex?.updatedAt, antigravity?.updatedAt) {
-        case let (c?, a?): return max(c, a)
-        case let (c?, nil): return c
-        case let (nil, a?): return a
-        case (nil, nil): return nil
+    var grokMenuSummary: MenuBarMetricSummary {
+        guard let grokBot else {
+            return MenuBarMetricSummary(tag: "GRK", percent: nil, fraction: 0, severity: .healthy, hasError: false)
         }
+        if let bucket = grokBot.primaryBucket {
+            return MenuBarMetricSummary(
+                tag: "GRK",
+                percent: bucket.remainingPercentInt,
+                fraction: bucket.clampedRemaining,
+                severity: bucket.thresholdSeverity(),
+                hasError: grokBot.errorMessage != nil
+            )
+        }
+        return MenuBarMetricSummary(
+            tag: "GRK",
+            percent: nil,
+            fraction: 0,
+            severity: .healthy,
+            hasError: grokBot.isInstalled && grokBot.errorMessage != nil
+        )
+    }
+
+    var activeMenuBarSummaries: [MenuBarMetricSummary] {
+        var list: [MenuBarMetricSummary] = []
+        if showCodexInMenuBar { list.append(codexMenuSummary) }
+        if showAgyInMenuBar { list.append(agyMenuSummary) }
+        if showGrokInMenuBar { list.append(grokMenuSummary) }
+        return list
+    }
+
+    var lastUpdatedDate: Date? {
+        let dates = [codex?.updatedAt, antigravity?.updatedAt, grokBot?.updatedAt].compactMap { $0 }
+        return dates.max()
     }
 
     // MARK: - 資料刷新
@@ -210,6 +269,7 @@ final class QuotaStore: ObservableObject {
 
         let (codexRes, agyRes, projRes) = await (codexTask, agyTask, projTask)
         self.projectUsage = projRes
+        self.grokBot = GrokBotService.fetchSnapshot()
 
         switch codexRes {
         case .success(let snap):
@@ -261,6 +321,7 @@ final class QuotaStore: ObservableObject {
         notificationManager.evaluateTransitions(
             codex: self.codex,
             antigravity: self.antigravity,
+            grokBot: self.grokBot,
             notificationsEnabled: self.notificationsEnabled
         )
         onMenuBarAppearanceChanged?()
@@ -295,8 +356,9 @@ final class QuotaStore: ObservableObject {
                 guard let self else { return }
                 if let updated = CodexService.refreshLocalStatsOnly(into: self.codex) {
                     self.codex = updated
-                    self.onMenuBarAppearanceChanged?()
                 }
+                self.grokBot = GrokBotService.fetchSnapshot()
+                self.onMenuBarAppearanceChanged?()
                 let updatedProjects = await ProjectTokenService.shared.fetchProjectUsage()
                 self.projectUsage = updatedProjects
             }
@@ -340,11 +402,17 @@ final class QuotaStore: ObservableObject {
         }
         self.codex = cached.codex
         self.antigravity = cached.antigravity
+        self.grokBot = cached.grokBot
         self.projectUsage = cached.projectUsage
     }
 
     private func savePersistedCache() {
-        let cache = PersistedQuotaCache(codex: codex, antigravity: antigravity, projectUsage: projectUsage)
+        let cache = PersistedQuotaCache(
+            codex: codex,
+            antigravity: antigravity,
+            grokBot: grokBot,
+            projectUsage: projectUsage
+        )
         if let data = try? JSONEncoder().encode(cache) {
             try? data.write(to: Self.cacheFileURL, options: .atomic)
         }

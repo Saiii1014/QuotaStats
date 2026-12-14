@@ -2,18 +2,39 @@ import AppKit
 import Foundation
 
 enum StatusBarRenderer {
-    /// 依據當前資料與外觀，繪製視網膜像素對齊的 Stats.app 風格雙欄 Menu Bar 影像
+    /// 依據當前啟用的平台清單與外觀，繪製視網膜像素對齊的 Stats.app 風格多欄 Menu Bar 影像
     static func renderStatusImage(
-        codex: QuotaStore.MenuBarMetricSummary,
-        agy: QuotaStore.MenuBarMetricSummary,
+        items: [QuotaStore.MenuBarMetricSummary],
         style: MenuBarWidgetStyle,
         alwaysColorize: Bool,
         isDarkMenuBar: Bool
     ) -> NSImage {
-        let items = [codex, agy]
         let height: CGFloat = 22.0
-        let sidePad: CGFloat = 4.0
-        let dividerSpace: CGFloat = 9.0
+
+        // 防呆保護：若使用者將所有平台皆取消勾選，顯示一顆原生儀表圖示確保仍可點開面板
+        if items.isEmpty {
+            let fallbackSize = NSSize(width: 22, height: height)
+            let img = NSImage(size: fallbackSize, flipped: false) { rect in
+                if let sym = NSImage(systemSymbolName: "gauge.with.dots.needle.67percent", accessibilityDescription: "QuotaStats") {
+                    let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .semibold)
+                    let configured = sym.withSymbolConfiguration(config) ?? sym
+                    let s = configured.size
+                    let drawRect = NSRect(
+                        x: (rect.width - s.width) * 0.5,
+                        y: (rect.height - s.height) * 0.5,
+                        width: s.width,
+                        height: s.height
+                    )
+                    configured.draw(in: drawRect)
+                }
+                return true
+            }
+            img.isTemplate = true
+            return img
+        }
+
+        let sidePad: CGFloat = items.count >= 3 ? 3.5 : 4.0
+        let dividerSpace: CGFloat = items.count >= 3 ? 7.5 : 9.0
 
         let cellWidths: [CGFloat] = items.map { item in
             measureCellWidth(for: item, style: style)

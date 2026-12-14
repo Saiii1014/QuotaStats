@@ -477,12 +477,19 @@ actor ProjectTokenService {
         let scratchMarker = "/.gemini/antigravity/scratch/"
 
         for line in content.split(whereSeparator: \.isNewline) {
-            // 若尚未推論出專案路徑，順手偵測對話中操作的 scratch/<Project> 路徑
+            // 若尚未推論出專案路徑，順手偵測對話中操作的 scratch/<Project> 合法目錄（排除 Markdown 反引號與標點字元）
             if inferredPath == nil, let range = line.range(of: scratchMarker) {
                 let after = line[range.upperBound...]
-                let slug = after.prefix { $0 != "/" && $0 != "\"" && $0 != "\\" && $0 != " " && $0 != "'" }
-                if !slug.isEmpty {
-                    inferredPath = "\(CLIResolver.homeDirectory)/.gemini/antigravity/scratch/\(slug)"
+                let delimiters: Set<Character> = ["/", "\"", "\\", " ", "'", "`", "<", ">", "(", ")", "[", "]", "{", "}", ",", ";", ":", "*", "?", "|"]
+                let slug = String(after.prefix { !delimiters.contains($0) })
+                if slug.count >= 2,
+                   let first = slug.first,
+                   (first.isLetter || first.isNumber),
+                   slug != ".." {
+                    let candidatePath = "\(CLIResolver.homeDirectory)/.gemini/antigravity/scratch/\(slug)"
+                    if FileManager.default.fileExists(atPath: candidatePath) {
+                        inferredPath = candidatePath
+                    }
                 }
             }
 

@@ -53,15 +53,12 @@ struct PaceQuotaMeterRow: View {
                         .fill(QuotaPalette.trackBackground(isDark: isDark))
                         .frame(width: totalW, height: trackH)
 
-                    // 2. 若超速消耗（剩餘額度 < 剩餘時間基準），標出與預警色一致的落後缺口區
+                    // 2. 若超速消耗（剩餘額度 < 剩餘時間基準），由 0 至時間線繪製底層半透明警示膠囊，上疊實心棒後即無縫呈現落後缺口（避免 offset+clipShape 座標裁切）
                     if let tFrac = pace.timeRemainingFraction, tFrac > remFrac + 0.015 {
-                        let gapStart = totalW * CGFloat(remFrac)
-                        let gapWidth = max(totalW * CGFloat(tFrac - remFrac), 2)
-                        Rectangle()
+                        let targetW = min(max(totalW * CGFloat(tFrac), 4.0), totalW)
+                        RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                             .fill(QuotaPalette.overPaceGapFill(severity: severity, isDark: isDark))
-                            .frame(width: min(gapWidth, totalW - gapStart), height: trackH)
-                            .offset(x: gapStart)
-                            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                            .frame(width: targetW, height: trackH)
                     }
 
                     // 3. 剩餘額度實心色棒
@@ -171,9 +168,9 @@ struct SevenDayTokenChartSection: View {
                         let isToday = item.shortDayLabel == "今日"
                         let isPeak = item.tokens == peakTokens && item.tokens > 0
                         let ratio = Double(item.tokens) / Double(peakTokens)
-                        let barHeight = item.tokens > 0 ? max(CGFloat(ratio) * 38.0, 6.5) : 2.0
+                        let barHeight = item.tokens > 0 ? max(CGFloat(ratio) * 34.0, 6.0) : 2.0
 
-                        VStack(spacing: 4) {
+                        VStack(spacing: 3.5) {
                             Text(item.tokens > 0 ? QuotaFormatting.compactTokens(item.tokens) : "—")
                                 .font(.system(size: 9.5, weight: (isToday || isPeak) ? .semibold : .regular))
                                 .monospacedDigit()
@@ -188,7 +185,7 @@ struct SevenDayTokenChartSection: View {
                             ZStack(alignment: .bottom) {
                                 RoundedRectangle(cornerRadius: 3, style: .continuous)
                                     .fill(QuotaPalette.trackBackground(isDark: isDark).opacity(0.55))
-                                    .frame(height: 38)
+                                    .frame(height: 34)
 
                                 RoundedRectangle(cornerRadius: 3, style: .continuous)
                                     .fill(barFillColor(isToday: isToday, isPeak: isPeak, hasValue: item.tokens > 0))
@@ -313,6 +310,8 @@ struct SkeletonMeterRow: View {
 struct InlineRecoveryBanner: View {
     let message: String
     let recoveryCommand: String
+    var customActionTitle: String? = nil
+    var customAction: (() -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
     @State private var copied = false
 
@@ -332,25 +331,40 @@ struct InlineRecoveryBanner: View {
 
             Spacer(minLength: 4)
 
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(recoveryCommand, forType: .string)
-                copied = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-                    copied = false
+            if let customActionTitle, let customAction {
+                Button(action: customAction) {
+                    Text(customActionTitle)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                        )
                 }
-            } label: {
-                Text(copied ? "已複製" : "複製 \(recoveryCommand)")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3.5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(QuotaPalette.badgeBackground(isDark: isDark))
-                    )
+                .buttonStyle(.plain)
+                .accessibilityLabel(customActionTitle)
+            } else {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(recoveryCommand, forType: .string)
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                        copied = false
+                    }
+                } label: {
+                    Text(copied ? "已複製" : "複製 \(recoveryCommand)")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("複製恢復指令 \(recoveryCommand)")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("複製恢復指令 \(recoveryCommand)")
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 7)
@@ -361,6 +375,54 @@ struct InlineRecoveryBanner: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .strokeBorder(QuotaPalette.warningFill(isDark: isDark).opacity(0.28), lineWidth: 1)
                 )
+        )
+    }
+}
+
+// MARK: - 桌面 App 狀態提示與一鍵開啟列（供 Grok Bot 等桌面應用使用）
+
+struct InlineAppActionBanner: View {
+    let message: String
+    let buttonTitle: String?
+    let action: (() -> Void)?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "info.circle.fill")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+
+            Text(message)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 4)
+
+            if let buttonTitle, let action {
+                Button(action: action) {
+                    Text(buttonTitle)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(QuotaPalette.trackBackground(isDark: isDark).opacity(0.55))
         )
     }
 }

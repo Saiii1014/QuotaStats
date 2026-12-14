@@ -254,6 +254,26 @@ struct AntigravitySnapshot: Codable, Equatable {
     }
 }
 
+// MARK: - Grok Bot 資料快照
+
+struct GrokBotSnapshot: Codable, Equatable {
+    var isInstalled: Bool
+    var isSignedIn: Bool
+    var planName: String
+    var isTrial: Bool
+    var isTeamSeat: Bool
+    var prepaidBalanceCents: Int
+    var buckets: [QuotaWindowBucket]
+    var cacheReadAt: Date?
+    var appVersion: String?
+    var errorMessage: String?
+    var updatedAt: Date
+
+    var primaryBucket: QuotaWindowBucket? {
+        buckets.min(by: { $0.clampedRemaining < $1.clampedRemaining })
+    }
+}
+
 // MARK: - 面板主視圖分頁與專案 Token 追蹤模型
 
 enum DashboardTab: String, CaseIterable, Codable, Identifiable {
@@ -400,6 +420,7 @@ struct ProjectUsageSnapshot: Codable, Equatable {
 struct PersistedQuotaCache: Codable {
     var codex: CodexSnapshot?
     var antigravity: AntigravitySnapshot?
+    var grokBot: GrokBotSnapshot?
     var projectUsage: ProjectUsageSnapshot?
 }
 

@@ -121,23 +121,38 @@ struct DashboardPopoverView: View {
         VStack(alignment: .leading, spacing: 0) {
             codexSection
                 .padding(.horizontal, 15)
-                .padding(.top, 13)
-                .padding(.bottom, 13)
+                .padding(.top, 11)
+                .padding(.bottom, 11)
 
             sectionDivider
 
             antigravitySection
                 .padding(.horizontal, 15)
-                .padding(.top, 13)
-                .padding(.bottom, 13)
+                .padding(.top, 11)
+                .padding(.bottom, 11)
+
+            if shouldShowGrokSectionInOverview {
+                sectionDivider
+
+                grokBotSection
+                    .padding(.horizontal, 15)
+                    .padding(.top, 11)
+                    .padding(.bottom, 11)
+            }
 
             sectionDivider
 
             tokenChartSection
                 .padding(.horizontal, 15)
-                .padding(.top, 12)
-                .padding(.bottom, 13)
+                .padding(.top, 10.5)
+                .padding(.bottom, 11.5)
         }
+    }
+
+    private var shouldShowGrokSectionInOverview: Bool {
+        if store.showGrokInMenuBar { return true }
+        if let grok = store.grokBot, grok.isInstalled { return true }
+        return false
     }
 
     // MARK: - Codex 儀表區
@@ -262,6 +277,69 @@ struct DashboardPopoverView: View {
         }
     }
 
+    // MARK: - Grok Bot 儀表區
+
+    private var grokBotSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .center, spacing: 6) {
+                Text("Grok Bot")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+
+                if let grok = store.grokBot, grok.isInstalled, !grok.buckets.isEmpty {
+                    MetricTagBadge(text: grok.planName, prominent: !grok.isTrial)
+
+                    if grok.isTeamSeat {
+                        MetricTagBadge(text: "TEAM")
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                if let grok = store.grokBot {
+                    if grok.prepaidBalanceCents > 0 {
+                        let usd = Double(grok.prepaidBalanceCents) / 100.0
+                        MetricTagBadge(text: String(format: "$%.2f 儲值", usd))
+                    } else if let readAt = grok.cacheReadAt {
+                        Text("快取於 \(QuotaFormatting.relativeUpdatedText(from: readAt, now: store.now))")
+                            .font(.system(size: 10, weight: .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
+                    }
+                }
+            }
+
+            if let grok = store.grokBot {
+                if !grok.isInstalled {
+                    InlineAppActionBanner(
+                        message: "本機尚未安裝 Grok Bot.app",
+                        buttonTitle: "於系統列隱藏"
+                    ) {
+                        store.showGrokInMenuBar = false
+                    }
+                } else if let err = grok.errorMessage, grok.buckets.isEmpty {
+                    InlineRecoveryBanner(
+                        message: err,
+                        recoveryCommand: "開啟 Grok Bot",
+                        customActionTitle: GrokBotService.installedAppURL() != nil ? "開啟 Grok Bot" : nil
+                    ) {
+                        if let url = GrokBotService.installedAppURL() {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 9) {
+                        ForEach(grok.buckets) { bucket in
+                            PaceQuotaMeterRow(bucket: bucket, now: store.now)
+                        }
+                    }
+                }
+            } else {
+                SkeletonMeterRow(titleWidth: 82)
+            }
+        }
+    }
+
     // MARK: - 近 7 日 Token 圖表區
 
     private var tokenChartSection: some View {
@@ -284,8 +362,10 @@ struct DashboardPopoverView: View {
     private var footerBar: some View {
         HStack(spacing: 10) {
             if store.showingSettings {
-                Text("QuotaStats v1.0 · 官方零消耗介面")
-                    .font(.system(size: 10.5, weight: .regular))
+                Text("QuotaStats v1.2")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .monospacedDigit()
+                    .lineLimit(1)
                     .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
             } else {
                 Button {
@@ -340,6 +420,31 @@ struct DashboardPopoverView: View {
     }
 }
 
+// MARK: - 設計系統統一青翠核取框樣式
+
+private struct VernierCheckboxStyle: ToggleStyle {
+    let isDark: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(alignment: .center, spacing: 6) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(
+                        configuration.isOn
+                            ? QuotaPalette.healthyFill(isDark: isDark)
+                            : QuotaPalette.subtleText(isDark: isDark)
+                    )
+                configuration.label
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 // MARK: - 內聯偏好設定頁（免彈窗直接調整頂部外觀與預警行為）
 
 struct SettingsInlineView: View {
@@ -349,27 +454,52 @@ struct SettingsInlineView: View {
     private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // 1. 頂部 Menu Bar 顯示樣式
+        VStack(alignment: .leading, spacing: 13) {
+            // 1. 頂部 Menu Bar 顯示樣式與平台勾選
             VStack(alignment: .leading, spacing: 7) {
                 Text("系統列（Menu Bar）外觀")
                     .font(.system(size: 12.5, weight: .semibold))
 
-                Picker("顯示樣式", selection: $store.menuBarStyle) {
+                HStack(spacing: 13) {
+                    Toggle("Codex (CDX)", isOn: $store.showCodexInMenuBar)
+                    Toggle("Antigravity (AGY)", isOn: $store.showAgyInMenuBar)
+                    Toggle("Grok Bot (GRK)", isOn: $store.showGrokInMenuBar)
+                }
+                .toggleStyle(VernierCheckboxStyle(isDark: isDark))
+                .font(.system(size: 11, weight: .medium))
+                .padding(.bottom, 2)
+
+                VStack(alignment: .leading, spacing: 5) {
                     ForEach(MenuBarWidgetStyle.allCases) { style in
-                        Text(style.displayName).tag(style)
+                        let selected = (store.menuBarStyle == style)
+                        Button {
+                            store.menuBarStyle = style
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(
+                                        selected
+                                            ? QuotaPalette.healthyFill(isDark: isDark)
+                                            : QuotaPalette.subtleText(isDark: isDark)
+                                    )
+                                Text(style.displayName)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.primary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                .labelsHidden()
-                .pickerStyle(.radioGroup)
-                .font(.system(size: 11.5))
 
                 VStack(alignment: .leading, spacing: 3) {
                     Toggle(isOn: $store.alwaysColorizeMenuBar) {
                         Text("平時亦顯示青翠狀態色")
                             .font(.system(size: 11.5, weight: .medium))
                     }
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(VernierCheckboxStyle(isDark: isDark))
 
                     Text("關閉時保持 macOS 原生黑白單色，僅於 ≤25%／≤10% 亮起黃紅燈")
                         .font(.system(size: 10, weight: .regular))
@@ -384,7 +514,7 @@ struct SettingsInlineView: View {
                 .frame(height: 1)
 
             // 2. 頂部短板濃縮取值範圍
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 7) {
                 Text("頂部濃縮百分比取值規則")
                     .font(.system(size: 12.5, weight: .semibold))
 
@@ -413,6 +543,10 @@ struct SettingsInlineView: View {
                     .labelsHidden()
                     .controlSize(.small)
                 }
+
+                Text("Grok Bot 固定採用「每週共享限額」剩餘百分比。")
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
             }
 
             Rectangle()
@@ -429,29 +563,53 @@ struct SettingsInlineView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
 
-                    Picker("更新間隔", selection: $store.refreshIntervalMinutes) {
-                        Text("1 分鐘").tag(1)
-                        Text("3 分鐘").tag(3)
-                        Text("5 分鐘").tag(5)
-                        Text("15 分鐘").tag(15)
+                    HStack(spacing: 3) {
+                        ForEach([1, 3, 5, 15], id: \.self) { mins in
+                            let active = (store.refreshIntervalMinutes == mins)
+                            Button {
+                                store.refreshIntervalMinutes = mins
+                            } label: {
+                                Text("\(mins) 分鐘")
+                                    .font(.system(size: 11, weight: active ? .semibold : .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(
+                                        active
+                                            ? QuotaPalette.accentBadgeText(isDark: isDark)
+                                            : QuotaPalette.mutedText(isDark: isDark)
+                                    )
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                            .fill(
+                                                active
+                                                    ? QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.22 : 0.16)
+                                                    : Color.clear
+                                            )
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(active ? .isSelected : [])
+                        }
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity)
+                    .padding(2.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                    )
                 }
 
                 Toggle(isOn: $store.notificationsEnabled) {
                     Text("啟用低額度（≤10%）告警與滿血回血系統通知")
                         .font(.system(size: 11.5))
                 }
-                .toggleStyle(.checkbox)
+                .toggleStyle(VernierCheckboxStyle(isDark: isDark))
 
                 Toggle(isOn: $store.launchAtLogin) {
                     Text("登入時自動啟動")
                         .font(.system(size: 11.5))
                 }
-                .toggleStyle(.checkbox)
+                .toggleStyle(VernierCheckboxStyle(isDark: isDark))
             }
 
             HStack {

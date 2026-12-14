@@ -1,6 +1,6 @@
 ---
 name: QuotaStats
-description: 原生 macOS 系統列雙平台 AI 額度與配速精密監控儀表設計系統
+description: 原生 macOS 系統列多平台 AI 額度（Codex · Antigravity · Grok Bot）與配速精密監控儀表設計系統
 colors:
   pace-healthy: "#2eccb5"
   pace-healthy-light: "#0d8f82"
@@ -132,7 +132,7 @@ QuotaStats 以 macOS 原生硬體監控工具（如 `Stats.app`）與精密游�
 **Character:** 緊湊、冷靜且毫無裝飾贅字的原廠儀表字體配對，透過字重（Regular 400 / Medium 500 / Semibold 600）與等寬數字對齊建立清晰秩序，鄰階字級維持 1.08–1.18 的克制比例。
 
 ### Hierarchy
-- **Headline** (Semibold 600, 13px, line-height 1.3): 視窗標題（`QuotaStats`）與三大頂層區塊標題（`Codex`、`Antigravity`、`Codex 近 7 日 Token 用量`）。
+- **Headline** (Semibold 600, 13px, line-height 1.3): 視窗標題（`QuotaStats`）與四大頂層區塊標題（`Codex`、`Antigravity`、`Grok Bot`、`Codex 近 7 日 Token 用量`）。
 - **Title** (Medium 500 / Semibold 600, 11.5px–12px, line-height 1.35): 子模型池名稱（`Gemini 模型池`、`Claude & GPT 模型池`）與各限額視窗標題（`5 小時限額`、`每週限額`）。
 - **Body** (Regular 400, 10.5px–11px, line-height 1.4): 重置倒數與絕對時間、偏好設定選項、空狀態教學引導與錯誤恢復說明。
 - **Label / Metric** (Semibold 600, 13px 於面板百分比；Bold 700 7.5px + Semibold 600 8.5px–10px 於系統列微縮雙行): 所有百分比讀數、時間線比例、Credits 點數與緊湊 Token 數量（`58.6M`、`1.2B`）。
@@ -142,10 +142,10 @@ QuotaStats 以 macOS 原生硬體監控工具（如 `Stats.app`）與精密游�
 
 ## Layout
 
-面板固定寬度為 `368px`，專為一頁式無捲動（Zero-Scroll Single Viewport）完整呈現雙平台額度與 7 日柱狀圖而校準：
+面板固定寬度為 `368px`，專為一頁式無捲動（Zero-Scroll Single Viewport）完整呈現三大平台額度與 7 日柱狀圖而校準：
 - **頂部與底部次級列**：左右內距 `14px`，垂直內距分別為 `9px` 與 `7.5px`，以 `1px` 滿版髮絲線與主體區隔。
-- **主體三大儀表區**：左右內距 `15px`，區塊上下內距 `13px`，以滿版 `1px` 髮絲線垂直串聯 `Codex` → `Antigravity`（內含兩組模型池，以淡化髮絲線區隔）→ `Codex 近 7 日 Token 用量`。
-- **Menu Bar 系統列雙欄幾何**：高度固定 `22px`，左右邊距 `4px`，欄間距 `9px` 並置中繪製 `1px × 12px` 垂直微分隔線；每欄寬度依標籤與三位數百分比（如 `AGY 100%`）動態量測並保留至少 `5.5px` 安全呼吸間距（最小欄寬 `46px`）。
+- **主體四大儀表區**：左右內距 `15px`，區塊上下內距 `11px`，以滿版 `1px` 髮絲線垂直串聯 `Codex` → `Antigravity`（內含兩組模型池，以淡化髮絲線區隔）→ `Grok Bot`（每週共享限額與快取時效）→ `Codex 近 7 日 Token 用量`（柱高 `34px`）。
+- **Menu Bar 系統列多欄幾何**：高度固定 `22px`，支援 1–3 欄（`CDX` · `AGY` · `GRK`）動態並排，三欄時左右邊距 `3.5px`、欄間距 `7.5px` 並置中繪製 `1px × 12px` 垂直微分隔線；每欄寬度依標籤與三位數百分比（如 `AGY 100%`）動態量測並保留至少 `5.5px` 安全呼吸間距（最小欄寬 `46px`）。
 
 ## Elevation & Depth
 
@@ -184,7 +184,7 @@ QuotaStats 以 macOS 原生硬體監控工具（如 `Stats.app`）與精密游�
 
 ### Header View Switcher & Per-Project Leaderboard
 - **Header Segmented Pill:** 位於頂部 `chromeSurface` 工具列內，以 `6px` 外圓角微槽包覆 `額度總覽`（`⌘1`）與 `專案排行`（`⌘2`）雙視圖切換鈕，維持首頁零捲動的同時提供深度專案歸戶分析；即時同步時間戳則常駐顯示於底部狀態列。
-- **Dual-Provider Segmented Project Row:** 每一專案列由資料夾語意圖示（含 Codex 用量時為 Vernier Teal 青翠色，純 Antigravity 專案為冷銀石墨色 `agy-segment`）、專案名稱（常駐可聚焦 Finder 快速開啟鈕與右鍵複製路徑）、`6px` 高真實總池佔比雙段構成進度軌（色棒總長對應佔全體總池比例 `0%–100%`，左段青翠與右段冷銀石墨之間保留 `1.5px` 卡尺分界微縫與 `3.5px` 最小可見寬度），以及底行對話場次、快取命中率與輸出 Token 明細組成。超長清單（>8 列）錨定 `524px` 穩定視口高度（使面板總高與首頁 `674px` 精準對齊）並提供綁定真實捲動偏移量的 `3px` 動態比例捲動軌與底部漸層遮罩。
+- **Dual-Provider Segmented Project Row:** 每一專案列由資料夾語意圖示（含 Codex 用量時為 Vernier Teal 青翠色，純 Antigravity 專案為冷銀石墨色 `agy-segment`）、專案名稱（常駐可聚焦 Finder 快速開啟鈕與右鍵複製路徑）、`6px` 高真實總池佔比雙段構成進度軌（色棒總長對應佔全體總池比例 `0%–100%`，左段青翠與右段冷銀石墨之間保留 `1.5px` 卡尺分界微縫與 `3.5px` 最小可見寬度），以及底行對話場次、快取命中率與輸出 Token 明細組成。超長清單依 Grok Bot 區塊顯示狀態動態錨定 `609px` 或 `524px` 穩定視口高度（使面板總高與首頁 `759px` / `674px` 精準對齊）並提供綁定真實捲動偏移量的 `3px` 動態比例捲動軌與底部漸層遮罩。
 
 ## Do's and Don'ts
 
