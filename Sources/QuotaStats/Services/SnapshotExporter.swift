@@ -26,6 +26,15 @@ enum SnapshotExporter {
             to: outDir.appendingPathComponent("preview-popover-light.png")
         )
 
+        let demoProjectsStore = makePublicDemoHealthyStore()
+        demoProjectsStore.selectedTab = .projects
+        try renderPopoverView(
+            DashboardPopoverView(store: demoProjectsStore, solidSnapshotBackground: true)
+                .environment(\.colorScheme, .dark),
+            appearanceName: .darkAqua,
+            to: outDir.appendingPathComponent("preview-projects-dark.png")
+        )
+
         try renderMenuBarShowcase(
             liveStore: demoHealthyStore,
             alertStore: alertStore,
@@ -131,6 +140,106 @@ enum SnapshotExporter {
             errorMessage: nil,
             updatedAt: now.addingTimeInterval(-8)
         )
+
+        let sampleProjects: [ProjectTokenRecord] = [
+            ProjectTokenRecord(
+                id: "demo-1",
+                projectName: "core-api-gateway",
+                displayPath: "~/Workspace/core-api-gateway",
+                fullPath: nil,
+                isUnassigned: false,
+                codexTokens: 482_000_000,
+                agyTokens: 238_000_000,
+                codexInputTokens: 472_000_000,
+                codexCachedTokens: 453_120_000,
+                codexOutputTokens: 10_000_000,
+                agyInputTokens: 232_000_000,
+                agyCachedTokens: 215_760_000,
+                agyOutputTokens: 6_000_000,
+                codexSessions: 18,
+                agySessions: 9,
+                lastActiveAt: now.addingTimeInterval(-120)
+            ),
+            ProjectTokenRecord(
+                id: "demo-2",
+                projectName: "ios-mobile-app",
+                displayPath: "~/Workspace/ios-mobile-app",
+                fullPath: nil,
+                isUnassigned: false,
+                codexTokens: 145_000_000,
+                agyTokens: 315_000_000,
+                codexInputTokens: 141_000_000,
+                codexCachedTokens: 132_540_000,
+                codexOutputTokens: 4_000_000,
+                agyInputTokens: 306_000_000,
+                agyCachedTokens: 287_640_000,
+                agyOutputTokens: 9_000_000,
+                codexSessions: 6,
+                agySessions: 14,
+                lastActiveAt: now.addingTimeInterval(-1800)
+            ),
+            ProjectTokenRecord(
+                id: "demo-3",
+                projectName: "QuotaStats",
+                displayPath: "~/…/scratch/QuotaStats",
+                fullPath: nil,
+                isUnassigned: false,
+                codexTokens: 0,
+                agyTokens: 194_000_000,
+                codexInputTokens: 0,
+                codexCachedTokens: 0,
+                codexOutputTokens: 0,
+                agyInputTokens: 189_000_000,
+                agyCachedTokens: 175_770_000,
+                agyOutputTokens: 5_000_000,
+                codexSessions: 0,
+                agySessions: 5,
+                lastActiveAt: now.addingTimeInterval(-30)
+            ),
+            ProjectTokenRecord(
+                id: "demo-4",
+                projectName: "analytics-worker",
+                displayPath: "~/Workspace/analytics-worker",
+                fullPath: nil,
+                isUnassigned: false,
+                codexTokens: 128_000_000,
+                agyTokens: 0,
+                codexInputTokens: 125_000_000,
+                codexCachedTokens: 115_000_000,
+                codexOutputTokens: 3_000_000,
+                agyInputTokens: 0,
+                agyCachedTokens: 0,
+                agyOutputTokens: 0,
+                codexSessions: 7,
+                agySessions: 0,
+                lastActiveAt: now.addingTimeInterval(-7200)
+            ),
+            ProjectTokenRecord(
+                id: "__unassigned__",
+                projectName: "全域對話",
+                displayPath: "未綁定特定專案目錄",
+                fullPath: nil,
+                isUnassigned: true,
+                codexTokens: 34_000_000,
+                agyTokens: 52_000_000,
+                codexInputTokens: 33_000_000,
+                codexCachedTokens: 29_700_000,
+                codexOutputTokens: 1_000_000,
+                agyInputTokens: 50_000_000,
+                agyCachedTokens: 44_000_000,
+                agyOutputTokens: 2_000_000,
+                codexSessions: 3,
+                agySessions: 4,
+                lastActiveAt: now.addingTimeInterval(-14400)
+            )
+        ]
+
+        store.projectUsage = ProjectUsageSnapshot(
+            todayRecords: Array(sampleProjects.prefix(3)),
+            sevenDayRecords: sampleProjects,
+            thirtyDayRecords: sampleProjects,
+            updatedAt: now
+        )
         return store
     }
 
@@ -157,6 +266,22 @@ enum SnapshotExporter {
             appearanceName: .aqua,
             to: outDir.appendingPathComponent("macos-popover-light.png")
         )
+
+        // 2b. 渲染真實本機專案排行（深色與淺色）
+        liveStore.selectedTab = .projects
+        try renderPopoverView(
+            DashboardPopoverView(store: liveStore, solidSnapshotBackground: true)
+                .environment(\.colorScheme, .dark),
+            appearanceName: .darkAqua,
+            to: outDir.appendingPathComponent("macos-popover-projects-dark.png")
+        )
+        try renderPopoverView(
+            DashboardPopoverView(store: liveStore, solidSnapshotBackground: true)
+                .environment(\.colorScheme, .light),
+            appearanceName: .aqua,
+            to: outDir.appendingPathComponent("macos-popover-projects-light.png")
+        )
+        liveStore.selectedTab = .overview
 
         // 3. 渲染壓力與超速吃緊警示態（驗證 ≤25% 琥珀色、≤10% 警示紅與時間基準落後缺口）
         let alertStore = makeStressScenarioStore()

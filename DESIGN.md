@@ -4,10 +4,14 @@ description: 原生 macOS 系統列雙平台 AI 額度與配速精密監控儀�
 colors:
   pace-healthy: "#2eccb5"
   pace-healthy-light: "#0d8f82"
+  accent-badge-text-dark: "#6bf0d9"
+  accent-badge-text-light: "#055c52"
   pace-warning: "#f5a624"
   pace-warning-light: "#cc6b05"
   pace-critical: "#f86161"
   pace-critical-light: "#d1262e"
+  agy-segment-dark: "#b8b8b8"
+  agy-segment-light: "#616161"
   canvas-dark: "#1a1c21"
   canvas-light: "#fafbfd"
   chrome-dark: "#212429"
@@ -66,12 +70,12 @@ components:
     textColor: "{colors.ink-primary-dark}"
   button-action-subtle:
     backgroundColor: "rgba(46, 204, 181, 0.22)"
-    textColor: "{colors.pace-healthy}"
+    textColor: "{colors.accent-badge-text-dark}"
     rounded: "{rounded.md}"
     padding: "5px 12px"
   badge-plan-prominent:
     backgroundColor: "rgba(46, 204, 181, 0.16)"
-    textColor: "{colors.pace-healthy}"
+    textColor: "{colors.accent-badge-text-dark}"
     rounded: "{rounded.sm}"
     padding: "2px 6px"
   badge-metric-neutral:
@@ -177,6 +181,10 @@ QuotaStats 以 macOS 原生硬體監控工具（如 `Stats.app`）與精密游�
 
 ### Seven-Day Token Column Chart
 - **Structure:** 頂部明確標示資料歸屬（`Codex 近 7 日 Token 用量`）與 7 日總計；中央為 7 根等寬 `38px` 高槽位柱體，每柱上方標註緊湊數值、下方標註日期（當日標為 `今日`），滑鼠懸停可檢視當日精確至個位數的完整 Token 消耗；底部單行呈現今日快取命中率、輸出量與生涯累計 Token 數。
+
+### Header View Switcher & Per-Project Leaderboard
+- **Header Segmented Pill:** 位於頂部 `chromeSurface` 工具列內，以 `6px` 外圓角微槽包覆 `額度總覽`（`⌘1`）與 `專案排行`（`⌘2`）雙視圖切換鈕，維持首頁零捲動的同時提供深度專案歸戶分析；即時同步時間戳則常駐顯示於底部狀態列。
+- **Dual-Provider Segmented Project Row:** 每一專案列由資料夾語意圖示（含 Codex 用量時為 Vernier Teal 青翠色，純 Antigravity 專案為冷銀石墨色 `agy-segment`）、專案名稱（常駐可聚焦 Finder 快速開啟鈕與右鍵複製路徑）、`6px` 高真實總池佔比雙段構成進度軌（色棒總長對應佔全體總池比例 `0%–100%`，左段青翠與右段冷銀石墨之間保留 `1.5px` 卡尺分界微縫與 `3.5px` 最小可見寬度），以及底行對話場次、快取命中率與輸出 Token 明細組成。超長清單（>8 列）錨定 `524px` 穩定視口高度（使面板總高與首頁 `674px` 精準對齊）並提供綁定真實捲動偏移量的 `3px` 動態比例捲動軌與底部漸層遮罩。
 
 ## Do's and Don'ts
 

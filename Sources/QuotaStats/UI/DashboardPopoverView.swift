@@ -20,6 +20,9 @@ struct DashboardPopoverView: View {
             if store.showingSettings {
                 SettingsInlineView(store: store)
                     .transition(.opacity)
+            } else if store.selectedTab == .projects {
+                ProjectLeaderboardView(store: store)
+                    .transition(.opacity)
             } else {
                 mainInstrumentBody
                     .transition(.opacity)
@@ -47,7 +50,7 @@ struct DashboardPopoverView: View {
     // MARK: - 頂部次級工具列
 
     private var headerBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             Image(systemName: "gauge.with.dots.needle.67percent")
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(QuotaPalette.healthyFill(isDark: isDark))
@@ -55,44 +58,61 @@ struct DashboardPopoverView: View {
             Text("QuotaStats")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.primary)
+                .help(lastSyncHelpText)
 
-            if store.isRefreshing {
-                Text("同步中…")
-                    .font(.system(size: 10.5, weight: .regular))
-                    .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
-            } else if let last = store.lastUpdatedDate {
-                Text(QuotaFormatting.relativeUpdatedText(from: last, now: store.now))
-                    .font(.system(size: 10.5, weight: .regular))
-                    .monospacedDigit()
-                    .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
-            }
+            Spacer(minLength: 4)
 
-            Spacer()
+            HeaderTabSwitcher(
+                selectedTab: $store.selectedTab,
+                showingSettings: $store.showingSettings
+            )
 
-            ChromeIconButton(
-                systemName: "arrow.clockwise",
-                label: "立即重新同步額度 (⌘R)",
-                isSpinning: store.isRefreshing,
-                isDisabled: store.isRefreshing
-            ) {
-                Task { await store.refreshAll(force: true) }
-            }
-            .keyboardShortcut("r", modifiers: .command)
-
-            ChromeIconButton(
-                systemName: store.showingSettings ? "xmark" : "slider.horizontal.3",
-                label: store.showingSettings ? "返回儀表板 (⌘,)" : "開啟顯示與預警設定 (⌘,)",
-                isActive: store.showingSettings
-            ) {
-                withAnimation(.easeOut(duration: 0.16)) {
-                    store.showingSettings.toggle()
+            HStack(spacing: 2) {
+                ChromeIconButton(
+                    systemName: "arrow.clockwise",
+                    label: "立即重新同步額度 (\(lastSyncHelpText) · ⌘R)",
+                    isSpinning: store.isRefreshing,
+                    isDisabled: store.isRefreshing
+                ) {
+                    Task { await store.refreshAll(force: true) }
                 }
+                .keyboardShortcut("r", modifiers: .command)
+
+                ChromeIconButton(
+                    systemName: store.showingSettings ? "xmark" : "slider.horizontal.3",
+                    label: store.showingSettings ? "返回儀表板 (⌘,)" : "開啟顯示與預警設定 (⌘,)",
+                    isActive: store.showingSettings
+                ) {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        store.showingSettings.toggle()
+                    }
+                }
+                .keyboardShortcut(",", modifiers: .command)
             }
-            .keyboardShortcut(",", modifiers: .command)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, 8.5)
         .background(QuotaPalette.chromeSurface(isDark: isDark))
+    }
+
+    private var lastSyncHelpText: String {
+        if store.isRefreshing {
+            return "同步中…"
+        }
+        if let last = store.lastUpdatedDate {
+            return QuotaFormatting.relativeUpdatedText(from: last, now: store.now)
+        }
+        return "等待同步"
+    }
+
+    private var syncStatusInlineText: String {
+        if store.isRefreshing {
+            return "同步中…"
+        }
+        if let last = store.lastUpdatedDate {
+            return QuotaFormatting.relativeUpdatedText(from: last, now: store.now)
+        }
+        return "等待同步"
     }
 
     // MARK: - 主儀表板內容（零套娃卡片，純粹水平分隔與精密階層）
@@ -289,7 +309,7 @@ struct DashboardPopoverView: View {
 
             Spacer()
 
-            Text("每 \(store.refreshIntervalMinutes) 分鐘靜默更新")
+            Text("\(syncStatusInlineText) · 每 \(store.refreshIntervalMinutes) 分鐘更新")
                 .font(.system(size: 10.5, weight: .regular))
                 .monospacedDigit()
                 .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
@@ -449,7 +469,7 @@ struct SettingsInlineView: View {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.22 : 0.15))
                         )
-                        .foregroundStyle(QuotaPalette.healthyFill(isDark: isDark))
+                        .foregroundStyle(QuotaPalette.accentBadgeText(isDark: isDark))
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)

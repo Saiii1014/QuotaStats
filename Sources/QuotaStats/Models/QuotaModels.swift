@@ -254,9 +254,153 @@ struct AntigravitySnapshot: Codable, Equatable {
     }
 }
 
+// MARK: - 面板主視圖分頁與專案 Token 追蹤模型
+
+enum DashboardTab: String, CaseIterable, Codable, Identifiable {
+    case overview = "overview"
+    case projects = "projects"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .overview: return "額度總覽"
+        case .projects: return "專案排行"
+        }
+    }
+}
+
+enum ProjectTimeRange: String, CaseIterable, Codable, Identifiable {
+    case today = "today"
+    case sevenDays = "7d"
+    case thirtyDays = "30d"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .today: return "今日"
+        case .sevenDays: return "7 日"
+        case .thirtyDays: return "30 日"
+        }
+    }
+
+    var daysWindow: Int {
+        switch self {
+        case .today: return 1
+        case .sevenDays: return 7
+        case .thirtyDays: return 30
+        }
+    }
+}
+
+enum ProjectProviderFilter: String, CaseIterable, Codable, Identifiable {
+    case all = "all"
+    case codex = "codex"
+    case antigravity = "agy"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .all: return "全部"
+        case .codex: return "Codex"
+        case .antigravity: return "AGY"
+        }
+    }
+}
+
+struct ProjectTokenRecord: Identifiable, Codable, Equatable {
+    let id: String
+    let projectName: String
+    let displayPath: String?
+    let fullPath: String?
+    let isUnassigned: Bool
+
+    var codexTokens: Int64
+    var agyTokens: Int64
+    var codexInputTokens: Int64
+    var codexCachedTokens: Int64
+    var codexOutputTokens: Int64
+    var agyInputTokens: Int64
+    var agyCachedTokens: Int64
+    var agyOutputTokens: Int64
+    var codexSessions: Int
+    var agySessions: Int
+    var lastActiveAt: Date
+
+    func tokens(for filter: ProjectProviderFilter) -> Int64 {
+        switch filter {
+        case .all: return codexTokens + agyTokens
+        case .codex: return codexTokens
+        case .antigravity: return agyTokens
+        }
+    }
+
+    func outputTokens(for filter: ProjectProviderFilter) -> Int64 {
+        switch filter {
+        case .all: return codexOutputTokens + agyOutputTokens
+        case .codex: return codexOutputTokens
+        case .antigravity: return agyOutputTokens
+        }
+    }
+
+    func sessionCount(for filter: ProjectProviderFilter) -> Int {
+        switch filter {
+        case .all: return codexSessions + agySessions
+        case .codex: return codexSessions
+        case .antigravity: return agySessions
+        }
+    }
+
+    func cacheHitPercent(for filter: ProjectProviderFilter) -> Int? {
+        let totalIn: Int64
+        let cachedIn: Int64
+        switch filter {
+        case .all:
+            totalIn = codexInputTokens + agyInputTokens
+            cachedIn = codexCachedTokens + agyCachedTokens
+        case .codex:
+            totalIn = codexInputTokens
+            cachedIn = codexCachedTokens
+        case .antigravity:
+            totalIn = agyInputTokens
+            cachedIn = agyCachedTokens
+        }
+        guard totalIn > 0 else { return nil }
+        let ratio = min(max(Double(cachedIn) / Double(totalIn), 0.0), 1.0)
+        return Int((ratio * 100.0).rounded())
+    }
+}
+
+struct ProjectUsageSnapshot: Codable, Equatable {
+    var todayRecords: [ProjectTokenRecord]
+    var sevenDayRecords: [ProjectTokenRecord]
+    var thirtyDayRecords: [ProjectTokenRecord]
+    var updatedAt: Date
+
+    func records(for range: ProjectTimeRange, provider: ProjectProviderFilter) -> [ProjectTokenRecord] {
+        let base: [ProjectTokenRecord]
+        switch range {
+        case .today: base = todayRecords
+        case .sevenDays: base = sevenDayRecords
+        case .thirtyDays: base = thirtyDayRecords
+        }
+        return base
+            .filter { $0.tokens(for: provider) > 0 }
+            .sorted { lhs, rhs in
+                let lt = lhs.tokens(for: provider)
+                let rt = rhs.tokens(for: provider)
+                if lt != rt { return lt > rt }
+                return lhs.lastActiveAt > rhs.lastActiveAt
+            }
+    }
+}
+
 struct PersistedQuotaCache: Codable {
     var codex: CodexSnapshot?
     var antigravity: AntigravitySnapshot?
+    var projectUsage: ProjectUsageSnapshot?
 }
 
 // MARK: - 使用者偏好設定

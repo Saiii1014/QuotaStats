@@ -434,7 +434,7 @@ struct MetricTagBadge: View {
             .monospacedDigit()
             .foregroundStyle(
                 prominent
-                    ? QuotaPalette.healthyFill(isDark: isDark)
+                    ? QuotaPalette.accentBadgeText(isDark: isDark)
                     : QuotaPalette.mutedText(isDark: isDark)
             )
             .padding(.horizontal, 6)

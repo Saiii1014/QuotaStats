@@ -38,6 +38,7 @@ delegated: 原生 macOS 獨立應用程式（Swift 6 + AppKit `NSStatusItem` / `
 - **雙重配速進度軌（Pace-Aware Meter）**：每條進度軌由左至右顯示剩餘額度（0–100%），並標繪當前視窗的「剩餘時間基準刻度」；色棒位於刻度右側代表配速充裕，落後於刻度左側代表超速燃燒並提示預計耗盡時間。
 - **Codex 深度數據**：顯示方案等級（如 `PRO`）、滾動額度剩餘 % 與重置時間、Credits 點數餘額、可用免費重置券數量，以及近 7 日每日 Token 消耗迷你柱狀圖與今日快取命中率明細。
 - **Antigravity 雙池明細**：完整呈現 `Gemini Models` 與 `Claude & GPT Models` 各自的 5 小時滾動限額與每週限額剩餘 %、重置倒數與配速狀態。
+- **跨平台專案 Token 排行（`額度總覽 ｜ 專案排行` 雙視圖）**：自動掃描近 30 日 Codex 本地 Sessions 與 Antigravity（IDE / CLI）對話 Transcripts，智慧收斂至 Git Repo／專案根目錄歸戶，支援「今日／7 日／30 日」與「全部／Codex／AGY」即時篩選、雙段構成比例條、快取命中率與一鍵於 Finder 開啟專案資料夾。
 - **智慧通知與離線韌性**：支援 ≤10% 低額度預警與滿血重置完成系統通知（可開關）；啟動瞬間載入本地上次快照，CLI 未登入或網路離線時提供清晰的恢復指引與本地日誌降級快照。
 
 ## Brand Commitments

@@ -8,9 +8,18 @@ final class QuotaStore: ObservableObject {
 
     @Published var codex: CodexSnapshot?
     @Published var antigravity: AntigravitySnapshot?
+    @Published var projectUsage: ProjectUsageSnapshot?
     @Published var isRefreshing: Bool = false
     @Published var now: Date = Date()
     @Published var showingSettings: Bool = false
+    @Published var selectedTab: DashboardTab = .overview
+    @Published var projectProviderFilter: ProjectProviderFilter = .all
+
+    @Published var projectTimeRange: ProjectTimeRange {
+        didSet {
+            defaults.set(projectTimeRange.rawValue, forKey: Keys.projectTimeRange)
+        }
+    }
 
     // MARK: - 偏好設定
 
@@ -83,6 +92,7 @@ final class QuotaStore: ObservableObject {
         static let alwaysColorizeMenuBar = "qs.alwaysColorize"
         static let notificationsEnabled = "qs.notificationsEnabled"
         static let refreshIntervalMinutes = "qs.refreshIntervalMinutes"
+        static let projectTimeRange = "qs.projectTimeRange"
     }
 
     // MARK: - 初始化
@@ -96,6 +106,7 @@ final class QuotaStore: ObservableObject {
         self.notificationsEnabled = defaults.object(forKey: Keys.notificationsEnabled) as? Bool ?? true
         let savedMins = defaults.integer(forKey: Keys.refreshIntervalMinutes)
         self.refreshIntervalMinutes = [1, 3, 5, 15].contains(savedMins) ? savedMins : 3
+        self.projectTimeRange = ProjectTimeRange(rawValue: defaults.string(forKey: Keys.projectTimeRange) ?? "") ?? .sevenDays
         self.launchAtLogin = LaunchAtLoginManager.isEnabled
 
         if !mockMode {
@@ -195,7 +206,10 @@ final class QuotaStore: ObservableObject {
             }
         }()
 
-        let (codexRes, agyRes) = await (codexTask, agyTask)
+        async let projTask: ProjectUsageSnapshot = await ProjectTokenService.shared.fetchProjectUsage()
+
+        let (codexRes, agyRes, projRes) = await (codexTask, agyTask, projTask)
+        self.projectUsage = projRes
 
         switch codexRes {
         case .success(let snap):
@@ -283,6 +297,8 @@ final class QuotaStore: ObservableObject {
                     self.codex = updated
                     self.onMenuBarAppearanceChanged?()
                 }
+                let updatedProjects = await ProjectTokenService.shared.fetchProjectUsage()
+                self.projectUsage = updatedProjects
             }
         }
 
@@ -324,10 +340,11 @@ final class QuotaStore: ObservableObject {
         }
         self.codex = cached.codex
         self.antigravity = cached.antigravity
+        self.projectUsage = cached.projectUsage
     }
 
     private func savePersistedCache() {
-        let cache = PersistedQuotaCache(codex: codex, antigravity: antigravity)
+        let cache = PersistedQuotaCache(codex: codex, antigravity: antigravity, projectUsage: projectUsage)
         if let data = try? JSONEncoder().encode(cache) {
             try? data.write(to: Self.cacheFileURL, options: .atomic)
         }

@@ -7,9 +7,9 @@
 ![Menu Bar Styles](docs/preview-menubar.png)
 
 <p align="center">
-  <img src="docs/preview-popover-dark.png" width="368" alt="QuotaStats Dark Popover" />
+  <img src="docs/preview-popover-dark.png" width="350" alt="QuotaStats Dark Popover" />
   &nbsp;&nbsp;
-  <img src="docs/preview-popover-light.png" width="368" alt="QuotaStats Light Popover" />
+  <img src="docs/preview-projects-dark.png" width="350" alt="QuotaStats Per-Project Token Leaderboard" />
 </p>
 
 ---
@@ -27,6 +27,9 @@
 - **完整雙平台明細與近 7 日 Token 趨勢**
   - **Codex**：顯示方案等級（如 `PRO`）、滾動視窗剩餘額度與重置倒數、Credits 點數餘額、可用重置券數量、近 7 日每日 Token 消耗柱狀圖，以及今日即時對話快取命中率。
   - **Antigravity**：完整拆解 `Gemini 模型池` 與 `Claude & GPT 模型池` 各自的 5 小時與每週剩餘額度及精確回血時間。
+- **跨平台「專案 Token 排行」追蹤（`⌘2` 一鍵切換）**
+  - 自動掃描本機 **Codex (`~/.codex/sessions`)** 與 **Antigravity IDE / CLI** 對話紀錄，智慧向上收斂至 Git Repo／專案根目錄歸戶。
+  - 支援 **今日 ／ 7 日 ／ 30 日** 與 **全部 ／ Codex ／ AGY** 即時篩選，以雙段比例條同時呈現各專案的總消耗量、雙平台佔比、對話場次、快取命中率與一鍵於 Finder 開啟專案資料夾。
 - **系統通知與登入自啟**
   - 支援低額度（`≤ 10%`）告警與滿血回血重置完成通知（可於面板內隨時開關），以及一鍵設定登入 macOS 時自動啟動。
 
@@ -81,7 +84,8 @@ open /Applications/QuotaStats.app
 
 - **左鍵點擊系統列圖示**：展開／收起一頁式雙重配速儀表板。
 - **右鍵（或 Control + 左鍵）點擊系統列圖示**：開啟快速選單（立即同步、偏好設定、結束）。
-- **`⌘R`**：面板開啟時立即強制重新同步雙平台額度。
+- **`⌘1` / `⌘2`**：快速切換「額度總覽」與「專案排行」分頁。
+- **`⌘R`**：面板開啟時立即強制重新同步雙平台額度與專案統計。
 - **`⌘,`**：切換內聯偏好設定頁（可鎖定特定模型池、調整 1/3/5/15 分鐘同步間隔與通知開關）。
 
 ## 授權條款

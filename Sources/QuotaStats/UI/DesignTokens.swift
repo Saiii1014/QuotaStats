@@ -3,11 +3,18 @@ import SwiftUI
 
 /// 原生雙模式語意色彩與排版規範（確保深淺色模式皆符合 ≥4.5:1 文字對比度）
 enum QuotaPalette {
-    // 額度健康色（沉穩青翠色，深淺色分別校準亮度與彩度）
+    // 額度健康色（進度軌實心色棒與圖示用）
     static func healthyFill(isDark: Bool) -> Color {
         isDark
             ? Color(red: 0.18, green: 0.80, blue: 0.71) // #2ECCB5
             : Color(red: 0.05, green: 0.56, blue: 0.51) // #0D8F82
+    }
+
+    // 青翠底襯上的高對比專用文字色（確保疊於半透明青翠膠囊底上深淺模式對比度皆 ≥ 6.8:1，遠超 WCAG 4.5:1）
+    static func accentBadgeText(isDark: Bool) -> Color {
+        isDark
+            ? Color(red: 0.42, green: 0.94, blue: 0.85) // #6BF0D9
+            : Color(red: 0.02, green: 0.36, blue: 0.32) // #055C52
     }
 
     static func warningFill(isDark: Bool) -> Color {
@@ -44,6 +51,13 @@ enum QuotaPalette {
         return isDark
             ? Color(red: 0.42, green: 0.86, blue: 0.78)
             : Color(red: 0.04, green: 0.46, blue: 0.42)
+    }
+
+    // Antigravity 專案分段比例色（維持 OWN-WORLD 冷銀石墨中性色階，與 Codex 青翠色高對比區隔且不引入色盤外彩度）
+    static func agySegmentFill(isDark: Bool) -> Color {
+        isDark
+            ? Color(white: 0.72)
+            : Color(white: 0.38)
     }
 
     // 高對比輔助文字色（深色與淺色皆確保對比度 ≥ 4.7:1，避免系統預設 tertiary 過淡）
