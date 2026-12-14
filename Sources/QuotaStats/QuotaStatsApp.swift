@@ -4,12 +4,13 @@ import SwiftUI
 
 @main
 @MainActor
-final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate {
+final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingServiceDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var store: QuotaStore!
     private var appearanceObservation: NSKeyValueObservation?
     private var globalClickMonitor: Any?
+    private var airDropAnchorWindow: NSWindow?
 
     static func main() {
         let args = CommandLine.arguments
@@ -91,9 +92,22 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate {
 
         updateStatusBarImage()
 
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(handleExternalAirDropTrigger(_:)),
+            name: Notification.Name("app.quotastats.macos.triggerAirDrop"),
+            object: nil
+        )
+
         // 啟動時立即非同步抓取最新雙平台官方額度
         Task {
             await store.refreshAll(force: true)
+        }
+
+        if CommandLine.arguments.contains("--airdrop") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.menuShareViaAirDrop()
+            }
         }
     }
 
@@ -175,6 +189,10 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
+        let airDropItem = NSMenuItem(title: "透過 AirDrop 分享安裝指令…", action: #selector(menuShareViaAirDrop), keyEquivalent: "")
+        airDropItem.target = self
+        menu.addItem(airDropItem)
+
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "結束 QuotaStats", action: #selector(menuQuitApp), keyEquivalent: "q")
@@ -201,5 +219,87 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func menuQuitApp() {
         NSApplication.shared.terminate(nil)
+    }
+
+    // MARK: - 原生 AirDrop 分享安裝指令檔
+
+    @objc private func handleExternalAirDropTrigger(_ notification: Notification) {
+        menuShareViaAirDrop()
+    }
+
+    @objc private func menuShareViaAirDrop() {
+        let shareDir = FileManager.default.temporaryDirectory.appendingPathComponent("QuotaStatsShare", isDirectory: true)
+        try? FileManager.default.createDirectory(at: shareDir, withIntermediateDirectories: true)
+        let fileURL = shareDir.appendingPathComponent("QuotaStats-一鍵安裝指令.txt")
+
+        let content = """
+        【QuotaStats — macOS Menu Bar AI 額度與專案 Token 監控工具】
+
+        ▼ 一行指令快速安裝（請打開「終端機 Terminal.app」，整行複製貼上並按 Enter）：
+
+        curl -fsSL https://raw.githubusercontent.com/Saiii1014/QuotaStats/main/scripts/install.sh | zsh
+
+        ----------------------------------------------------------------
+        • 安裝後將自動常駐於螢幕右上角 Menu Bar（並排顯示 CDX · AGY 即時剩餘額度）。
+        • 左鍵點擊可檢視 5 小時／每週回血倒數、超速預警與各專案 Token 消耗排行（⌘1 / ⌘2 切換）。
+        • GitHub 專案與手動下載頁：https://github.com/Saiii1014/QuotaStats
+        """
+        try? content.write(to: fileURL, atomically: true, encoding: .utf8)
+
+        // 建立螢幕置中隱形錨點視窗供原生 AirDrop 面板掛載並置於最上層
+        if airDropAnchorWindow == nil {
+            let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+            let winRect = NSRect(
+                x: screenFrame.midX - 220,
+                y: screenFrame.midY - 160,
+                width: 440,
+                height: 320
+            )
+            let win = NSWindow(
+                contentRect: winRect,
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
+            win.title = "AirDrop 分享 QuotaStats 安裝指令"
+            win.isReleasedWhenClosed = false
+            win.level = .floating
+            airDropAnchorWindow = win
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        airDropAnchorWindow?.center()
+        airDropAnchorWindow?.makeKeyAndOrderFront(nil)
+
+        if let service = NSSharingService(named: .sendViaAirDrop),
+           service.canPerform(withItems: [fileURL]) {
+            service.delegate = self
+            service.perform(withItems: [fileURL])
+        } else {
+            airDropAnchorWindow?.orderOut(nil)
+            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+        }
+    }
+
+    nonisolated func sharingService(
+        _ sharingService: NSSharingService,
+        sourceWindowForShareItems items: [Any],
+        sharingContentScope: UnsafeMutablePointer<NSSharingService.SharingContentScope>
+    ) -> NSWindow? {
+        MainActor.assumeIsolated {
+            airDropAnchorWindow
+        }
+    }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+        Task { @MainActor [weak self] in
+            self?.airDropAnchorWindow?.orderOut(nil)
+        }
+    }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
+        Task { @MainActor [weak self] in
+            self?.airDropAnchorWindow?.orderOut(nil)
+        }
     }
 }
