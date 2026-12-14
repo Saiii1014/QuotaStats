@@ -1,0 +1,89 @@
+# QuotaStats
+
+**QuotaStats** 是一款受 [Stats.app](https://github.com/exelban/stats) 啟發的原生 macOS Menu Bar 常駐小工具（Universal Binary，同時支援 Apple Silicon 與 Intel Mac），專為同時使用 **OpenAI Codex CLI** 與 **Google Antigravity (`agy`)** 的開發者打造。
+
+全程僅透過本機官方帳號查詢介面與本地 Session 日誌讀取額度，**0 額外模型 Token 消耗、0 第三方伺服器轉發**。
+
+![Menu Bar Styles](docs/preview-menubar.png)
+
+<p align="center">
+  <img src="docs/preview-popover-dark.png" width="368" alt="QuotaStats Dark Popover" />
+  &nbsp;&nbsp;
+  <img src="docs/preview-popover-light.png" width="368" alt="QuotaStats Light Popover" />
+</p>
+
+---
+
+## 核心特色
+
+- **Stats 風格緊湊雙欄 Menu Bar (`CDX · AGY`)**
+  - **智慧短板優先**：自動在各平台的「5 小時限額」、「每週限額」與多模型池中取**剩餘最低（最吃緊）**的百分比顯示，快撞牆前絕不漏看。
+  - **平時隱形、危時亮燈**：額度充足（`> 25%`）時自動適應深淺色桌布維持 macOS 原生黑白單色；跌破 `25%` 轉為琥珀黃、跌破 `10%` 轉為警示紅。
+  - **三種樣式即時切換**：支援「雙行標籤＋迷你進度條」、「極簡雙行百分比（最省筆電瀏海空間）」與「迷你圓環＋百分比」。
+- **同軸「雙重配速」進度軌（Pace-Aware Meter）**
+  - 每條額度進度軌上皆標繪當前週期的**垂直時間基準游標針（剩餘時間比例）**：
+    - **色棒在游標針右側** → 額度儲備領先時間流逝（`儲備充裕` / `配速正常`）。
+    - **色棒落後於游標針左側** → 消耗速度高於平均配速，自動轉為琥珀警示色並推算 **`超速 · 約 Xh Ym 後耗盡`**。
+- **完整雙平台明細與近 7 日 Token 趨勢**
+  - **Codex**：顯示方案等級（如 `PRO`）、滾動視窗剩餘額度與重置倒數、Credits 點數餘額、可用重置券數量、近 7 日每日 Token 消耗柱狀圖，以及今日即時對話快取命中率。
+  - **Antigravity**：完整拆解 `Gemini 模型池` 與 `Claude & GPT 模型池` 各自的 5 小時與每週剩餘額度及精確回血時間。
+- **系統通知與登入自啟**
+  - 支援低額度（`≤ 10%`）告警與滿血回血重置完成通知（可於面板內隨時開關），以及一鍵設定登入 macOS 時自動啟動。
+
+---
+
+## 快速安裝（推薦同事使用）
+
+### 方式一：一行指令自動下載安裝（免編譯）
+
+打開「終端機（Terminal）」，貼上以下指令並按 Enter，即會自動下載最新預編譯版本、解除 macOS 下載隔離限制、安裝至 `/Applications/QuotaStats.app` 並立即啟動：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Saiii1014/QuotaStats/main/scripts/install.sh | zsh
+```
+
+### 方式二：手動從 GitHub Releases 下載 `.zip`
+
+1. 前往 [**Releases 頁面**](https://github.com/Saiii1014/QuotaStats/releases/latest) 下載 `QuotaStats-v1.0.0-macos-universal.zip`。
+2. 解壓縮後將 `QuotaStats.app` 拖曳至 `/Applications`（應用程式）資料夾。
+3. 由於本工具為內部／開源免費發佈（未經 Apple 付費公證），首次開啟前請於終端機執行一次以下指令移除下載隔離標籤，即可正常雙擊啟動：
+   ```bash
+   xattr -cr /Applications/QuotaStats.app && open /Applications/QuotaStats.app
+   ```
+
+---
+
+## 前置需求
+
+- **macOS 14.0 (Sonoma)** 或更新版本（Apple Silicon / Intel 皆支援）。
+- 本機已安裝並登入 **Codex CLI**（`codex`）及／或 **Antigravity CLI**（`agy`）：
+  - 工具會自動搜尋 `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin` 與系統 `PATH`。
+  - 若某一方尚未登入，面板內會提供一鍵複製 `codex login` 或 `agy login` 的快速恢復按鈕。
+
+---
+
+## 從原始碼自行編譯
+
+需要 macOS 已安裝 Command Line Tools 或 Xcode（Swift 5.10+）：
+
+```bash
+git clone https://github.com/Saiii1014/QuotaStats.git
+cd QuotaStats
+chmod +x scripts/package_app.sh
+./scripts/package_app.sh
+cp -R dist/QuotaStats.app /Applications/
+open /Applications/QuotaStats.app
+```
+
+---
+
+## 快捷鍵與操作小撇步
+
+- **左鍵點擊系統列圖示**：展開／收起一頁式雙重配速儀表板。
+- **右鍵（或 Control + 左鍵）點擊系統列圖示**：開啟快速選單（立即同步、偏好設定、結束）。
+- **`⌘R`**：面板開啟時立即強制重新同步雙平台額度。
+- **`⌘,`**：切換內聯偏好設定頁（可鎖定特定模型池、調整 1/3/5/15 分鐘同步間隔與通知開關）。
+
+## 授權條款
+
+MIT License

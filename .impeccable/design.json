@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-14T12:44:30+08:00",
+  "title": "Design System: QuotaStats",
+  "extensions": {
+    "colorMeta": {
+      "pace-healthy": {
+        "role": "primary",
+        "displayName": "Vernier Teal",
+        "canonical": "#2eccb5",
+        "tonalRamp": ["#062823", "#0a453d", "#0d665b", "#0d8f82", "#1eb0a0", "#2eccb5", "#7ce2d2", "#c8f5ed"]
+      },
+      "pace-warning": {
+        "role": "secondary",
+        "displayName": "Overpace Amber",
+        "canonical": "#f5a624",
+        "tonalRamp": ["#2d1900", "#543000", "#824902", "#b36204", "#cc6b05", "#f5a624", "#f9c970", "#fde9be"]
+      },
+      "pace-critical": {
+        "role": "tertiary",
+        "displayName": "Depletion Crimson",
+        "canonical": "#f86161",
+        "tonalRamp": ["#330709", "#5e0e12", "#8f151a", "#b81d23", "#d1262e", "#f86161", "#fba0a0", "#fed7d7"]
+      },
+      "canvas-dark": {
+        "role": "neutral",
+        "displayName": "Graphite Canvas",
+        "canonical": "#1a1c21",
+        "tonalRamp": ["#0f1013", "#1a1c21", "#212429", "#343840", "#575b63", "#8c9099", "#cfd3db", "#fafbfd"]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Section Headline",
+        "purpose": "Popover window header and top-level provider section titles (13px Semibold)."
+      },
+      "title": {
+        "displayName": "Pool & Window Title",
+        "purpose": "Model pool subheadings and quota window labels (11.5-12px Medium/Semibold)."
+      },
+      "body": {
+        "displayName": "Telemetry Caption & Controls",
+        "purpose": "Reset countdowns, timestamps, inline settings, and recovery instructions (10.5-11px Regular)."
+      },
+      "label": {
+        "displayName": "Tabular Metric Readout",
+        "purpose": "Monospaced-digit percentages, credits, token totals, and menu bar micro-labels."
+      }
+    },
+    "shadows": [
+      {
+        "name": "popover-native",
+        "value": "none (delegated to macOS NSPopover window chrome and tonal chromeSurface layering)",
+        "purpose": "Flat tonal interior without nested card drop-shadows."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-control-hover",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1) 150ms",
+        "purpose": "Subtle hover background and inline settings pane transition."
+      },
+      {
+        "name": "spin-sync",
+        "value": "linear 900ms infinite",
+        "purpose": "Toolbar refresh icon rotation during active CLI sync."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "popover-fixed",
+        "value": "368px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Pace-Aware Quota Meter",
+      "kind": "custom",
+      "refersTo": "pace-quota-meter",
+      "description": "Co-axial remaining quota bar paired with a vertical remaining-time benchmark pin and over-pace gap highlight.",
+      "html": "<div class=\"ds-meter\"><div class=\"ds-meter-top\"><span class=\"ds-meter-name\">每週限額 <strong class=\"ds-meter-warn\">超速 · 約 1d 18h 後耗盡</strong></span><span class=\"ds-meter-pct\">55%</span></div><div class=\"ds-meter-track\"><div class=\"ds-meter-fill\"></div><div class=\"ds-meter-gap\"></div><div class=\"ds-meter-pin\" title=\"時間線 79%\"></div></div><div class=\"ds-meter-sub\"><span>5d 13h 後重置 · 12/20 02:12</span><span>時間線 79%</span></div></div>",
+      "css": ".ds-meter { background: #1a1c21; color: #f2f4f7; padding: 10px 12px; font-family: -apple-system, BlinkMacSystemFont, sans-serif; width: 320px; } .ds-meter-top, .ds-meter-sub { display: flex; justify-content: space-between; align-items: baseline; } .ds-meter-name { font-size: 12px; font-weight: 500; } .ds-meter-warn { color: #f5a624; font-size: 10.5px; font-weight: 600; margin-left: 6px; } .ds-meter-pct { color: #f5a624; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; } .ds-meter-track { position: relative; height: 7px; background: rgba(255,255,255,0.12); border-radius: 3.5px; margin: 7px 0; } .ds-meter-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 55%; background: #f5a624; border-radius: 3.5px; } .ds-meter-gap { position: absolute; left: 55%; width: 24%; top: 0; bottom: 0; background: rgba(245,166,36,0.22); } .ds-meter-pin { position: absolute; left: 79%; top: -3px; width: 2px; height: 13px; background: #f2f4f7; box-shadow: 0 0 0 1px rgba(0,0,0,0.8); border-radius: 2px; } .ds-meter-sub { font-size: 10.5px; color: #bdbdbd; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Chrome Icon Button",
+      "kind": "button",
+      "refersTo": "button-chrome-icon",
+      "description": "Compact 26x24px header toolbar action button for sync and inline preferences.",
+      "html": "<button class=\"ds-btn-chrome\" aria-label=\"立即重新同步額度\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M13.5 8a5.5 5.5 0 1 1-1.6-3.9\"/><path d=\"M13.5 2.5v3h-3\"/></svg></button>",
+      "css": ".ds-btn-chrome { width: 26px; height: 24px; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: #bdbdbd; border: none; border-radius: 5px; cursor: pointer; transition: background 0.15s ease-out, color 0.15s ease-out; } .ds-btn-chrome:hover { background: rgba(255,255,255,0.10); color: #f2f4f7; } .ds-btn-chrome:focus-visible { outline: 2px solid #2eccb5; outline-offset: 1px; }"
+    },
+    {
+      "name": "Prominent Plan Badge",
+      "kind": "chip",
+      "refersTo": "badge-plan-prominent",
+      "description": "Compact tabular badge identifying active subscription tier or credits balance.",
+      "html": "<span class=\"ds-badge-pro\">PRO</span>",
+      "css": ".ds-badge-pro { display: inline-block; padding: 2px 6px; font-family: ui-monospace, Menlo, monospace; font-size: 10px; font-weight: 600; color: #2eccb5; background: rgba(46, 204, 181, 0.16); border-radius: 4px; }"
+    },
+    {
+      "name": "Inline Recovery Banner",
+      "kind": "card",
+      "refersTo": "inline-recovery-banner",
+      "description": "Non-modal inline authentication/offline recovery prompt with one-click CLI command copy.",
+      "html": "<div class=\"ds-recovery\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 16 16\" fill=\"#f5a624\"><path d=\"M8 1.5l7 13H1l7-13zm0 4.2v4.1m0 2.2h.01\" stroke=\"#1a1c21\" stroke-width=\"1.4\" stroke-linecap=\"round\"/></svg><span class=\"ds-recovery-msg\">agy 尚未登入或網路連線中斷</span><button class=\"ds-recovery-btn\">複製 agy login</button></div>",
+      "css": ".ds-recovery { display: flex; align-items: center; gap: 8px; padding: 7px 9px; background: rgba(245,166,36,0.13); border: 1px solid rgba(245,166,36,0.28); border-radius: 6px; color: #f2f4f7; font-family: -apple-system, sans-serif; font-size: 11px; } .ds-recovery-msg { flex: 1; } .ds-recovery-btn { background: rgba(255,255,255,0.10); color: #f2f4f7; border: none; border-radius: 5px; padding: 3.5px 7px; font-size: 10.5px; font-weight: 500; cursor: pointer; transition: background 0.15s; } .ds-recovery-btn:hover { background: rgba(255,255,255,0.18); } .ds-recovery-btn:focus-visible { outline: 2px solid #f5a624; }"
+    },
+    {
+      "name": "Subtle Action Button",
+      "kind": "button",
+      "refersTo": "button-action-subtle",
+      "description": "Inline confirmation button returning from settings pane to the main telemetry dashboard.",
+      "html": "<button class=\"ds-btn-done\">完成並返回儀表板</button>",
+      "css": ".ds-btn-done { background: rgba(46, 204, 181, 0.22); color: #2eccb5; border: none; border-radius: 6px; padding: 5px 12px; font-family: -apple-system, sans-serif; font-size: 11.5px; font-weight: 500; cursor: pointer; transition: background 0.15s ease-out; } .ds-btn-done:hover { background: rgba(46, 204, 181, 0.32); } .ds-btn-done:focus-visible { outline: 2px solid #2eccb5; outline-offset: 1px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Telemetry Vernier",
+    "overview": "QuotaStats 以 macOS 原生硬體監控工具（如 Stats.app）與精密游標卡尺為設計北極星。它不把 AI 額度當作行銷儀表板上的巨大英雄數字，而是將其視為開發者工作流中安靜、可信賴的即時遙測讀數。平時在系統列（Menu Bar）以像素對齊的黑白微縮筆觸隱入 macOS 原生環境；點開後則在單一無捲動毛玻璃視窗內，透過同軸的「剩餘額度色棒 vs. 垂直時間基準游標針」直接揭露燃燒速率與回血時程。\n\n系統徹底拒絕鬆散的套娃式圓角卡片、拒絕在區塊標題上方堆疊無意義的裝飾小標（Eyebrows），並拒絕在無語意需求處引入多餘彩色。每一處色彩亮起都代表一個需要開發者知曉的狀態變化：青翠色代表儲備領先時間線或當日即時活動，琥珀色代表超速燃燒或跌破 25% 警戒線，信號紅則專屬於跌破 10% 的撞牆臨界點。",
+    "keyCharacteristics": [
+      "系統列預設原生黑白單色融入環境，僅於低額度（≤25%／≤10%）自動點亮高辨識琥珀與信號紅。",
+      "零套娃外框（Zero Nested Cards）：以雙層中性底色與 1px 髮絲分割線組織高密度一頁式儀表。",
+      "同軸雙重配速量表：將「剩餘額度比例」與「剩餘時間基準刻度」疊合於同一 7px 軌道，一眼判讀領先或落後。",
+      "嚴格的字體分工：介面文案使用原生 SF Pro Text，所有動態百分比、倒數時鐘與 Token 計量一律啟用等寬數字（Tabular Numerals）。"
+    ],
+    "rules": [
+      {
+        "name": "The Monochrome-At-Rest Rule",
+        "body": "系統列（Menu Bar）在額度高於 25% 時預設僅使用系統前景黑白單色繪製，將色彩保留給真正的低額度異常，確保日常寫程式時零視覺噪音。",
+        "section": "colors"
+      },
+      {
+        "name": "The Unified Overpace Hue Rule",
+        "body": "一旦某視窗進入超速燃燒態（剩餘額度落後於時間基準線），其主進度棒、落後缺口底色與預警文字必須同步轉為琥珀警示色（≤10% 轉信號紅），嚴禁出現安全綠棒緊鄰琥珀缺口的語意衝突。",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Metric Rule",
+        "body": "凡涉及百分比、倒數計時、日期座標與 Token 數量的文字節點，一律強制啟用等寬數字（monospacedDigit），確保垂直欄位對齊且背景刷新時零水平抖動。",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero-Nested-Card Rule",
+        "body": "Popover 本身已是懸浮卡片容器，內部嚴禁再包裹圓角背景卡片或帶陰影方盒；所有群組一律以空間節奏與 1px 髮絲線劃分。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do 在新增任何平台的額度軌時，同時提供「剩餘額度比例」與「剩餘時間基準刻度」，維持同軸配速判讀的一致性。",
+      "Do 在頂層統計區塊標題中明確標示資料來源平台（如 Codex 近 7 日 Token 用量），避免多平台並陳時產生範圍誤導。",
+      "Do 將所有布林核取控制項（包含底部快速開關與設定頁選項）統一為方形核取語彙（Checkbox / checkmark.square.fill），將圓形圖示保留給互斥單選（Radio Group）。",
+      "Do 為系統列微縮欄位保留動態字串寬度計算，確保 100% 三位數與平台縮寫標籤之間保有至少 5px 清晰間距。"
+    ],
+    "donts": [
+      "Don't 在 Popover 內部的區塊外圍再包裹圓角卡片背景或陰影外框。",
+      "Don't 在柱狀圖或輔助徽章中引入青翠、琥珀、信號紅與石墨灰以外的額外彩色（如亮藍或紫色峰值柱）。",
+      "Don't 在額度尚未登入或無有效視窗桶時顯示假造的方案徽章或重複的空狀態提示句。"
+    ]
+  }
+}

@@ -1,0 +1,335 @@
+import AppKit
+import Combine
+import Foundation
+
+@MainActor
+final class QuotaStore: ObservableObject {
+    // MARK: - 公開觀測狀態
+
+    @Published var codex: CodexSnapshot?
+    @Published var antigravity: AntigravitySnapshot?
+    @Published var isRefreshing: Bool = false
+    @Published var now: Date = Date()
+    @Published var showingSettings: Bool = false
+
+    // MARK: - 偏好設定
+
+    @Published var menuBarStyle: MenuBarWidgetStyle {
+        didSet {
+            defaults.set(menuBarStyle.rawValue, forKey: Keys.menuBarStyle)
+            onMenuBarAppearanceChanged?()
+        }
+    }
+
+    @Published var codexScope: CodexBottleneckScope {
+        didSet {
+            defaults.set(codexScope.rawValue, forKey: Keys.codexScope)
+            onMenuBarAppearanceChanged?()
+        }
+    }
+
+    @Published var agyScope: AgyBottleneckScope {
+        didSet {
+            defaults.set(agyScope.rawValue, forKey: Keys.agyScope)
+            onMenuBarAppearanceChanged?()
+        }
+    }
+
+    @Published var alwaysColorizeMenuBar: Bool {
+        didSet {
+            defaults.set(alwaysColorizeMenuBar, forKey: Keys.alwaysColorizeMenuBar)
+            onMenuBarAppearanceChanged?()
+        }
+    }
+
+    @Published var notificationsEnabled: Bool {
+        didSet {
+            defaults.set(notificationsEnabled, forKey: Keys.notificationsEnabled)
+            if notificationsEnabled {
+                notificationManager.requestAuthorizationIfNeeded()
+            }
+        }
+    }
+
+    @Published var refreshIntervalMinutes: Int {
+        didSet {
+            defaults.set(refreshIntervalMinutes, forKey: Keys.refreshIntervalMinutes)
+            reschedulePollingTimer()
+        }
+    }
+
+    @Published var launchAtLogin: Bool {
+        didSet {
+            LaunchAtLoginManager.setEnabled(launchAtLogin)
+        }
+    }
+
+    var onMenuBarAppearanceChanged: (() -> Void)?
+
+    // MARK: - 內部元件
+
+    private let defaults = UserDefaults.standard
+    private let notificationManager = QuotaNotificationManager()
+    private var pollingTimer: Timer?
+    private var clockTimer: Timer?
+    private var sessionWatcher: SessionFileWatcher?
+    private var wakeObserver: NSObjectProtocol?
+    private let isMockMode: Bool
+
+    private enum Keys {
+        static let menuBarStyle = "qs.menuBarStyle"
+        static let codexScope = "qs.codexScope"
+        static let agyScope = "qs.agyScope"
+        static let alwaysColorizeMenuBar = "qs.alwaysColorize"
+        static let notificationsEnabled = "qs.notificationsEnabled"
+        static let refreshIntervalMinutes = "qs.refreshIntervalMinutes"
+    }
+
+    // MARK: - 初始化
+
+    init(mockMode: Bool = false) {
+        self.isMockMode = mockMode
+        self.menuBarStyle = MenuBarWidgetStyle(rawValue: defaults.string(forKey: Keys.menuBarStyle) ?? "") ?? .barWithText
+        self.codexScope = CodexBottleneckScope(rawValue: defaults.string(forKey: Keys.codexScope) ?? "") ?? .allLowest
+        self.agyScope = AgyBottleneckScope(rawValue: defaults.string(forKey: Keys.agyScope) ?? "") ?? .allLowest
+        self.alwaysColorizeMenuBar = defaults.object(forKey: Keys.alwaysColorizeMenuBar) as? Bool ?? false
+        self.notificationsEnabled = defaults.object(forKey: Keys.notificationsEnabled) as? Bool ?? true
+        let savedMins = defaults.integer(forKey: Keys.refreshIntervalMinutes)
+        self.refreshIntervalMinutes = [1, 3, 5, 15].contains(savedMins) ? savedMins : 3
+        self.launchAtLogin = LaunchAtLoginManager.isEnabled
+
+        if !mockMode {
+            loadPersistedCache()
+            setupRuntimeMonitors()
+            if notificationsEnabled {
+                notificationManager.requestAuthorizationIfNeeded()
+            }
+        }
+    }
+
+    // MARK: - 頂部 Menu Bar 濃縮摘要計算
+
+    struct MenuBarMetricSummary: Equatable {
+        let tag: String
+        let percent: Int?
+        let fraction: Double
+        let severity: QuotaSeverity
+        let hasError: Bool
+    }
+
+    var codexMenuSummary: MenuBarMetricSummary {
+        guard let codex else {
+            return MenuBarMetricSummary(tag: "CDX", percent: nil, fraction: 0, severity: .healthy, hasError: false)
+        }
+        if let bucket = codex.bottleneckBucket(scope: codexScope) {
+            return MenuBarMetricSummary(
+                tag: "CDX",
+                percent: bucket.remainingPercentInt,
+                fraction: bucket.clampedRemaining,
+                severity: bucket.thresholdSeverity(),
+                hasError: codex.errorMessage != nil
+            )
+        }
+        return MenuBarMetricSummary(
+            tag: "CDX",
+            percent: nil,
+            fraction: 0,
+            severity: .healthy,
+            hasError: codex.errorMessage != nil
+        )
+    }
+
+    var agyMenuSummary: MenuBarMetricSummary {
+        guard let antigravity else {
+            return MenuBarMetricSummary(tag: "AGY", percent: nil, fraction: 0, severity: .healthy, hasError: false)
+        }
+        if let bucket = antigravity.bottleneckBucket(scope: agyScope) {
+            return MenuBarMetricSummary(
+                tag: "AGY",
+                percent: bucket.remainingPercentInt,
+                fraction: bucket.clampedRemaining,
+                severity: bucket.thresholdSeverity(),
+                hasError: antigravity.errorMessage != nil
+            )
+        }
+        return MenuBarMetricSummary(
+            tag: "AGY",
+            percent: nil,
+            fraction: 0,
+            severity: .healthy,
+            hasError: antigravity.errorMessage != nil
+        )
+    }
+
+    var lastUpdatedDate: Date? {
+        switch (codex?.updatedAt, antigravity?.updatedAt) {
+        case let (c?, a?): return max(c, a)
+        case let (c?, nil): return c
+        case let (nil, a?): return a
+        case (nil, nil): return nil
+        }
+    }
+
+    // MARK: - 資料刷新
+
+    func refreshAll(force: Bool = false) async {
+        guard !isMockMode else { return }
+        if isRefreshing && !force { return }
+
+        isRefreshing = true
+        now = Date()
+
+        async let codexTask: Result<CodexSnapshot, Error> = {
+            do {
+                return .success(try await CodexService.fetchSnapshot())
+            } catch {
+                return .failure(error)
+            }
+        }()
+
+        async let agyTask: Result<AntigravitySnapshot, Error> = {
+            do {
+                return .success(try await AntigravityService.fetchSnapshot())
+            } catch {
+                return .failure(error)
+            }
+        }()
+
+        let (codexRes, agyRes) = await (codexTask, agyTask)
+
+        switch codexRes {
+        case .success(let snap):
+            self.codex = snap
+        case .failure(let err):
+            if var existing = self.codex {
+                existing.isFromOfflineCache = true
+                existing.errorMessage = err.localizedDescription
+                self.codex = existing
+            } else {
+                self.codex = CodexSnapshot(
+                    planType: "CODEX",
+                    buckets: [],
+                    creditsBalance: nil,
+                    creditsUnlimited: false,
+                    resetCreditsAvailable: 0,
+                    dailyBuckets: [],
+                    todaySessionStats: LocalSessionTokenStats(),
+                    lifetimeTokens: nil,
+                    streakDays: nil,
+                    isFromOfflineCache: true,
+                    errorMessage: err.localizedDescription,
+                    updatedAt: Date()
+                )
+            }
+        }
+
+        switch agyRes {
+        case .success(let snap):
+            self.antigravity = snap
+        case .failure(let err):
+            if var existing = self.antigravity {
+                existing.isFromOfflineCache = true
+                existing.errorMessage = err.localizedDescription
+                self.antigravity = existing
+            } else {
+                self.antigravity = AntigravitySnapshot(
+                    groups: [],
+                    isFromOfflineCache: true,
+                    errorMessage: err.localizedDescription,
+                    updatedAt: Date()
+                )
+            }
+        }
+
+        self.now = Date()
+        self.isRefreshing = false
+        savePersistedCache()
+        notificationManager.evaluateTransitions(
+            codex: self.codex,
+            antigravity: self.antigravity,
+            notificationsEnabled: self.notificationsEnabled
+        )
+        onMenuBarAppearanceChanged?()
+    }
+
+    func refreshIfStaleOnPopoverOpen() {
+        guard !isMockMode else { return }
+        now = Date()
+        guard let last = lastUpdatedDate else {
+            Task { await refreshAll() }
+            return
+        }
+        if Date().timeIntervalSince(last) >= 60 {
+            Task { await refreshAll() }
+        }
+    }
+
+    // MARK: - 背景監聽與快取
+
+    private func setupRuntimeMonitors() {
+        reschedulePollingTimer()
+
+        // 每 30 秒更新一次相對時間與倒數計時顯示（零外部 CLI 開銷）
+        clockTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.now = Date()
+            }
+        }
+
+        sessionWatcher = SessionFileWatcher { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let updated = CodexService.refreshLocalStatsOnly(into: self.codex) {
+                    self.codex = updated
+                    self.onMenuBarAppearanceChanged?()
+                }
+            }
+        }
+
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.sessionWatcher?.rebuildWatchers()
+                await self?.refreshAll(force: true)
+            }
+        }
+    }
+
+    private func reschedulePollingTimer() {
+        pollingTimer?.invalidate()
+        guard !isMockMode else { return }
+        let interval = TimeInterval(max(refreshIntervalMinutes, 1) * 60)
+        pollingTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.refreshAll()
+            }
+        }
+    }
+
+    private static var cacheFileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+        let dir = base.appendingPathComponent("QuotaStats", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("snapshot_cache.json")
+    }
+
+    private func loadPersistedCache() {
+        guard let data = try? Data(contentsOf: Self.cacheFileURL),
+              let cached = try? JSONDecoder().decode(PersistedQuotaCache.self, from: data) else {
+            return
+        }
+        self.codex = cached.codex
+        self.antigravity = cached.antigravity
+    }
+
+    private func savePersistedCache() {
+        let cache = PersistedQuotaCache(codex: codex, antigravity: antigravity)
+        if let data = try? JSONEncoder().encode(cache) {
+            try? data.write(to: Self.cacheFileURL, options: .atomic)
+        }
+    }
+}
