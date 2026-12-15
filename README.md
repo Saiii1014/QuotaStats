@@ -32,6 +32,10 @@
 - **跨平台「專案 Token 排行」追蹤（`⌘2` 一鍵切換）**
   - 自動掃描本機 **Codex (`~/.codex/sessions`)** 與 **Antigravity IDE / CLI** 對話紀錄，智慧向上收斂至 Git Repo／專案根目錄歸戶。
   - 支援 **今日 ／ 7 日 ／ 30 日** 與 **全部 ／ Codex ／ AGY** 即時篩選，以雙段比例條同時呈現各專案的總消耗量、雙平台佔比、對話場次、快取命中率與一鍵於 Finder 開啟專案資料夾。
+- **Notion「每日 × 專案」Token 排行自動歸檔**
+  - **一鍵自動建表並回填近 30 日歷史**：於偏好設定貼上 Notion Internal Integration Secret 與任一 Notion 父頁面連結（亦相容既有 Database 連結），即自動建立包含 **日期、專案標籤、當日排名、總 Tokens、當日佔比%、雙平台明細、輸入／快取／輸出 Tokens、快取命中率%、對話場次與 `~/...` 隱私遮罩路徑** 等完整分析欄位的資料庫，並永久保存突破本機 30 天日誌限制。
+  - **零冗餘指紋差異同步（Diff Sync）**：日常預設每 30 分鐘（可自訂手動／15 分／30 分／1 小時／每日）、Mac 休眠喚醒及跨日換日時自動比對內容指紋，僅針對數值有變動的項目發送 Upsert 更新（無變動 0 API 請求），亦可於「專案排行」面板一鍵立即同步或直接開啟 Notion 排行榜。
+  - **彈性過濾與多機支援**：可選擇是否納入未綁定目錄之「全域對話」，並支援開啟「多台 Mac 共用區分」附加裝置標籤避免多機互蓋。
 - **系統通知與登入自啟**
   - 支援低額度（`≤ 10%`）告警與滿血回血重置完成通知（可於面板內隨時開關），以及一鍵設定登入 macOS 時自動啟動。
 
@@ -49,7 +53,7 @@ curl -fsSL https://raw.githubusercontent.com/Saiii1014/QuotaStats/main/scripts/i
 
 ### 方式二：手動從 GitHub Releases 下載 `.zip`
 
-1. 前往 [**Releases 頁面**](https://github.com/Saiii1014/QuotaStats/releases/latest) 下載 `QuotaStats-v1.0.0-macos-universal.zip`。
+1. 前往 [**Releases 頁面**](https://github.com/Saiii1014/QuotaStats/releases/latest) 下載 `QuotaStats-v1.3.0-macos-universal.zip`。
 2. 解壓縮後將 `QuotaStats.app` 拖曳至 `/Applications`（應用程式）資料夾。
 3. 由於本工具為內部／開源免費發佈（未經 Apple 付費公證），首次開啟前請於終端機執行一次以下指令移除下載隔離標籤，即可正常雙擊啟動：
    ```bash

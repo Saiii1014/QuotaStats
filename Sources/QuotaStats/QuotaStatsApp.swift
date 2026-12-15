@@ -60,6 +60,7 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installStandardEditMenuForTextFields()
         store = QuotaStore(mockMode: false)
 
         // 建立固定可變寬度 StatusItem
@@ -148,6 +149,7 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
             closePopover()
         } else {
             store.refreshIfStaleOnPopoverOpen()
+            NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
             installGlobalClickMonitor()
@@ -210,10 +212,32 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
     @objc private func menuOpenSettings() {
         store.showingSettings = true
         if let button = statusItem.button, !popover.isShown {
+            NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
             installGlobalClickMonitor()
         }
+    }
+
+    /// 為 LSUIElement Menu Bar App 註冊標準編輯快捷鍵（確保 Popover 內的輸入框支援 ⌘V 貼上、⌘C 複製、⌘A 全選與 ⌘Z 復原）
+    private func installStandardEditMenuForTextFields() {
+        let mainMenu = NSMenu()
+        let editMenuItem = NSMenuItem()
+        mainMenu.addItem(editMenuItem)
+
+        let editMenu = NSMenu(title: "編輯")
+        editMenu.addItem(withTitle: "復原", action: Selector(("undo:")), keyEquivalent: "z")
+        let redoItem = NSMenuItem(title: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(redoItem)
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "剪下", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "複製", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "貼上", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "全選", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
+        editMenuItem.submenu = editMenu
+        NSApp.mainMenu = mainMenu
     }
 
     @objc private func menuQuitApp() {

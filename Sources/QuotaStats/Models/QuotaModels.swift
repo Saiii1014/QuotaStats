@@ -417,6 +417,102 @@ struct ProjectUsageSnapshot: Codable, Equatable {
     }
 }
 
+// MARK: - Notion 每日專案排行同步模型
+
+struct DailyProjectTokenRecord: Identifiable, Codable, Equatable {
+    var id: String { "\(dateString)|\(projectId)" }
+    let dateString: String // YYYY-MM-DD（本地時區日曆日）
+    let projectId: String
+    let projectName: String
+    let displayPath: String? // 去識別化相對路徑（如 ~/...）
+    let isUnassigned: Bool
+
+    var codexTokens: Int64
+    var agyTokens: Int64
+    var codexInputTokens: Int64
+    var codexCachedTokens: Int64
+    var codexOutputTokens: Int64
+    var agyInputTokens: Int64
+    var agyCachedTokens: Int64
+    var agyOutputTokens: Int64
+    var codexSessions: Int
+    var agySessions: Int
+    var lastActiveAt: Date
+
+    var totalTokens: Int64 { codexTokens + agyTokens }
+    var totalInputTokens: Int64 { codexInputTokens + agyInputTokens }
+    var totalCachedTokens: Int64 { codexCachedTokens + agyCachedTokens }
+    var totalOutputTokens: Int64 { codexOutputTokens + agyOutputTokens }
+    var totalSessions: Int { codexSessions + agySessions }
+
+    var cacheHitRatio: Double? {
+        guard totalInputTokens > 0 else { return nil }
+        return min(max(Double(totalCachedTokens) / Double(totalInputTokens), 0.0), 1.0)
+    }
+
+    var activeProviders: [String] {
+        var list: [String] = []
+        if codexTokens > 0 { list.append("Codex") }
+        if agyTokens > 0 { list.append("Antigravity") }
+        return list
+    }
+}
+
+enum NotionSyncInterval: Int, CaseIterable, Codable, Identifiable {
+    case manual = 0
+    case fifteenMinutes = 15
+    case thirtyMinutes = 30
+    case sixtyMinutes = 60
+    case daily = 1440
+
+    var id: Int { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .manual: return "手動"
+        case .fifteenMinutes: return "15 分"
+        case .thirtyMinutes: return "30 分"
+        case .sixtyMinutes: return "1 小時"
+        case .daily: return "每日"
+        }
+    }
+}
+
+struct NotionSyncConfig: Codable, Equatable {
+    var databaseId: String
+    var databaseTitle: String
+    var databaseURL: String?
+    var titlePropertyName: String
+    var autoSyncInterval: NotionSyncInterval
+    var includeUnassigned: Bool
+    var distinguishDevice: Bool
+    var deviceLabel: String
+}
+
+struct NotionSyncStatus: Equatable {
+    enum Phase: Equatable {
+        case unconfigured
+        case idle
+        case connecting
+        case syncing(completed: Int, total: Int)
+        case error(message: String)
+    }
+
+    var phase: Phase = .unconfigured
+    var lastSyncedAt: Date? = nil
+    var lastSyncedRowCount: Int = 0
+    var totalTrackedRows: Int = 0
+
+    var isBusy: Bool {
+        switch phase {
+        case .connecting, .syncing:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
 struct PersistedQuotaCache: Codable {
     var codex: CodexSnapshot?
     var antigravity: AntigravitySnapshot?

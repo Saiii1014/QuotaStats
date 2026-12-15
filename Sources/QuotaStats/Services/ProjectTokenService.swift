@@ -27,6 +27,7 @@ actor ProjectTokenService {
         var inputTokens: Int64 // 總輸入（uncached + cache_read）
         var cachedTokens: Int64
         var outputTokens: Int64
+        var latestTurnAt: Date
     }
 
     private struct AgyCachedConversation {
@@ -126,6 +127,151 @@ actor ProjectTokenService {
             thirtyDayRecords: Array(thirtyMap.values),
             updatedAt: Date()
         )
+    }
+
+    /// 供 Notion「每日 × 專案」明細帳同步使用：回傳近 N 日內每一天各專案的獨立單日 Token 紀錄
+    func fetchDailyProjectRecords(days: Int = 30, now: Date = Date()) -> [DailyProjectTokenRecord] {
+        let clampedDays = max(min(days, 60), 1)
+        let cal = Calendar.current
+        let startOfToday = cal.startOfDay(for: now)
+        let startOfWindow = cal.date(byAdding: .day, value: -(clampedDays - 1), to: startOfToday) ?? startOfToday
+
+        var dailyMap: [String: DailyProjectTokenRecord] = [:]
+
+        // 1. 掃描近 N 日 Codex 本地按日資料夾 Sessions
+        let home = CLIResolver.homeDirectory
+        let sessionsRoot = URL(fileURLWithPath: home).appendingPathComponent(".codex/sessions", isDirectory: true)
+        let fm = FileManager.default
+        let decoder = JSONDecoder()
+
+        for offset in 0..<clampedDays {
+            guard let dayDate = cal.date(byAdding: .day, value: -offset, to: startOfToday) else { continue }
+            let dayKey = Self.dayFormatter.string(from: dayDate)
+            let comps = cal.dateComponents([.year, .month, .day], from: dayDate)
+            guard let y = comps.year, let m = comps.month, let d = comps.day else { continue }
+
+            let folder = sessionsRoot
+                .appendingPathComponent(String(format: "%04d", y), isDirectory: true)
+                .appendingPathComponent(String(format: "%02d", m), isDirectory: true)
+                .appendingPathComponent(String(format: "%02d", d), isDirectory: true)
+
+            guard let files = try? fm.contentsOfDirectory(
+                at: folder,
+                includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+
+            for fileURL in files where fileURL.pathExtension == "jsonl" {
+                let pathKey = fileURL.path
+                let resValues = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+                let modDate = resValues?.contentModificationDate ?? dayDate
+                let size = UInt64(resValues?.fileSize ?? 0)
+                guard size > 0 else { continue }
+                let fp = FileFingerprint(modTime: modDate.timeIntervalSince1970, fileSize: size)
+
+                let parsed: CodexCachedSession
+                if let hit = codexCache[pathKey], hit.fingerprint == fp {
+                    parsed = hit
+                } else if let fresh = parseCodexFile(at: fileURL, fingerprint: fp, fallbackDate: modDate, decoder: decoder) {
+                    codexCache[pathKey] = fresh
+                    parsed = fresh
+                } else {
+                    continue
+                }
+
+                guard parsed.totalTokens > 0 else { continue }
+                let identity = resolveIdentity(for: parsed.rawCwd)
+                let mapKey = "\(dayKey)|\(identity.id)"
+                var rec = dailyMap[mapKey] ?? makeEmptyDailyRecord(dayKey: dayKey, from: identity, activeAt: parsed.activeDate)
+                rec.codexTokens += parsed.totalTokens
+                rec.codexInputTokens += parsed.inputTokens
+                rec.codexCachedTokens += parsed.cachedTokens
+                rec.codexOutputTokens += parsed.outputTokens
+                rec.codexSessions += 1
+                if parsed.activeDate > rec.lastActiveAt {
+                    rec.lastActiveAt = parsed.activeDate
+                }
+                dailyMap[mapKey] = rec
+            }
+        }
+
+        // 2. 掃描近 N 日 Antigravity (IDE + CLI) 對話 Transcripts（已按日切桶）
+        let roots = [
+            "\(home)/.gemini/antigravity",
+            "\(home)/.gemini/antigravity-cli"
+        ]
+        let cutoffFileDate = startOfWindow.addingTimeInterval(-86400 * 2)
+
+        for rootPath in roots where fm.fileExists(atPath: rootPath) {
+            let dbURL = URL(fileURLWithPath: rootPath).appendingPathComponent("conversation_summaries.db")
+            let workspaceLookup = loadWorkspaceMapFromSQLite(dbURL: dbURL)
+
+            let brainDir = URL(fileURLWithPath: rootPath).appendingPathComponent("brain", isDirectory: true)
+            guard let convDirs = try? fm.contentsOfDirectory(
+                at: brainDir,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+
+            for convURL in convDirs {
+                let convID = convURL.lastPathComponent
+                let transcriptURL = convURL.appendingPathComponent(".system_generated/logs/transcript.jsonl")
+                guard fm.fileExists(atPath: transcriptURL.path) else { continue }
+
+                let resValues = try? transcriptURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+                let modDate = resValues?.contentModificationDate ?? .distantPast
+                guard modDate >= cutoffFileDate else { continue }
+                let size = UInt64(resValues?.fileSize ?? 0)
+                guard size > 0 else { continue }
+
+                let fp = FileFingerprint(modTime: modDate.timeIntervalSince1970, fileSize: size)
+                let cacheKey = transcriptURL.path
+
+                let parsed: AgyCachedConversation
+                if let hit = agyCache[cacheKey], hit.fingerprint == fp {
+                    parsed = hit
+                } else if let fresh = parseAgyTranscript(at: transcriptURL, fingerprint: fp, fallbackDate: modDate, decoder: decoder) {
+                    agyCache[cacheKey] = fresh
+                    parsed = fresh
+                } else {
+                    continue
+                }
+
+                guard !parsed.dayBuckets.isEmpty else { continue }
+                let explicitWorkspace = workspaceLookup[convID]
+                let rawPath = (explicitWorkspace?.isEmpty == false) ? explicitWorkspace : parsed.inferredScratchOrPath
+                let identity = resolveIdentity(for: rawPath)
+
+                for bucket in parsed.dayBuckets.values where bucket.date >= startOfWindow {
+                    let bucketTotal = bucket.inputTokens + bucket.outputTokens
+                    guard bucketTotal > 0 else { continue }
+
+                    let mapKey = "\(bucket.dayKey)|\(identity.id)"
+                    var rec = dailyMap[mapKey] ?? makeEmptyDailyRecord(dayKey: bucket.dayKey, from: identity, activeAt: bucket.latestTurnAt)
+                    rec.agyTokens += bucketTotal
+                    rec.agyInputTokens += bucket.inputTokens
+                    rec.agyCachedTokens += bucket.cachedTokens
+                    rec.agyOutputTokens += bucket.outputTokens
+                    rec.agySessions += 1
+                    if bucket.latestTurnAt > rec.lastActiveAt {
+                        rec.lastActiveAt = bucket.latestTurnAt
+                    }
+                    dailyMap[mapKey] = rec
+                }
+            }
+        }
+
+        return dailyMap.values
+            .filter { $0.totalTokens > 0 }
+            .sorted { lhs, rhs in
+                if lhs.dateString != rhs.dateString {
+                    return lhs.dateString > rhs.dateString
+                }
+                if lhs.totalTokens != rhs.totalTokens {
+                    return lhs.totalTokens > rhs.totalTokens
+                }
+                return lhs.projectName.localizedStandardCompare(rhs.projectName) == .orderedAscending
+            }
     }
 
     // MARK: - 1. Codex 專案掃描
@@ -526,11 +672,15 @@ actor ProjectTokenService {
                 date: dayStart,
                 inputTokens: 0,
                 cachedTokens: 0,
-                outputTokens: 0
+                outputTokens: 0,
+                latestTurnAt: turnDate
             )
             existing.inputTokens += totalIn
             existing.cachedTokens += cacheRead
             existing.outputTokens += outTok
+            if turnDate > existing.latestTurnAt {
+                existing.latestTurnAt = turnDate
+            }
             buckets[dayKey] = existing
         }
 
@@ -600,7 +750,10 @@ actor ProjectTokenService {
 
     private func computeIdentity(for path: String) -> NormalizedProjectIdentity {
         let home = CLIResolver.homeDirectory
-        let stdPath = (path as NSString).standardizingPath
+        let rawStdPath = (path as NSString).standardizingPath
+        // 解析軟連結（例如從 scratch 搬移至正式工作區的專案），確保歷史對話與新對話自動合併歸戶
+        let resolvedSymlinkPath = URL(fileURLWithPath: rawStdPath).resolvingSymlinksInPath().path
+        let stdPath = FileManager.default.fileExists(atPath: resolvedSymlinkPath) ? resolvedSymlinkPath : rawStdPath
 
         // 排除家目錄本身或系統暫存根目錄，避免把整個帳號誤當單一專案
         if stdPath == "/" || stdPath == home || stdPath == "/tmp" || stdPath == "/private/tmp" || stdPath.hasPrefix("/var/folders/") {
@@ -704,6 +857,31 @@ actor ProjectTokenService {
             projectName: identity.name,
             displayPath: identity.displayPath,
             fullPath: identity.fullPath,
+            isUnassigned: identity.isUnassigned,
+            codexTokens: 0,
+            agyTokens: 0,
+            codexInputTokens: 0,
+            codexCachedTokens: 0,
+            codexOutputTokens: 0,
+            agyInputTokens: 0,
+            agyCachedTokens: 0,
+            agyOutputTokens: 0,
+            codexSessions: 0,
+            agySessions: 0,
+            lastActiveAt: activeAt
+        )
+    }
+
+    private func makeEmptyDailyRecord(
+        dayKey: String,
+        from identity: NormalizedProjectIdentity,
+        activeAt: Date
+    ) -> DailyProjectTokenRecord {
+        DailyProjectTokenRecord(
+            dateString: dayKey,
+            projectId: identity.id,
+            projectName: identity.name,
+            displayPath: identity.displayPath,
             isUnassigned: identity.isUnassigned,
             codexTokens: 0,
             agyTokens: 0,

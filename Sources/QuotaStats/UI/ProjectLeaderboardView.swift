@@ -119,6 +119,13 @@ struct ProjectLeaderboardView: View {
         records.reduce(0) { $0 + $1.agyTokens }
     }
 
+    private var shouldShowNotionStrip: Bool {
+        if store.notionConfig != nil { return true }
+        if store.notionStatus.isBusy { return true }
+        if case .error = store.notionStatus.phase { return true }
+        return !store.hideUnconfiguredNotionBanner
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             filterAndSummaryHeader
@@ -129,6 +136,15 @@ struct ProjectLeaderboardView: View {
             Rectangle()
                 .fill(QuotaPalette.hairline(isDark: isDark))
                 .frame(height: 1)
+
+            if shouldShowNotionStrip {
+                NotionLeaderboardStatusStrip(store: store)
+                    .frame(height: 28)
+
+                Rectangle()
+                    .fill(QuotaPalette.hairline(isDark: isDark))
+                    .frame(height: 1)
+            }
 
             if store.projectUsage == nil {
                 VStack(spacing: 11) {
@@ -218,9 +234,23 @@ struct ProjectLeaderboardView: View {
 
     @ViewBuilder
     private var projectListContent: some View {
-        let visibleCap = grokSectionActiveInOverview ? 9 : 8
+        let stripDeduction: CGFloat = shouldShowNotionStrip ? 29.0 : 0.0
+        let visibleCap: Int = {
+            if grokSectionActiveInOverview {
+                return shouldShowNotionStrip ? 8 : 9
+            } else {
+                return shouldShowNotionStrip ? 7 : 8
+            }
+        }()
         let isScrollable = records.count > visibleCap
-        let rowVerticalPad: CGFloat = (isScrollable && grokSectionActiveInOverview) ? 11.1 : 9.5
+        let rowVerticalPad: CGFloat = {
+            guard isScrollable else { return 9.5 }
+            if grokSectionActiveInOverview {
+                return shouldShowNotionStrip ? 12.8 : 11.1
+            } else {
+                return shouldShowNotionStrip ? 12.0 : 9.5
+            }
+        }()
 
         let rowsStack = VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(records.enumerated()), id: \.element.id) { idx, record in
@@ -244,8 +274,9 @@ struct ProjectLeaderboardView: View {
         }
 
         if isScrollable {
-            // 動態對齊首頁「額度總覽」總高度（含 Grok Bot 時為 609pt -> 面板總高 759pt/1518px，不含時為 524pt -> 674pt/1348px），且完整呈現整數列零腰斬
-            let viewportHeight: CGFloat = grokSectionActiveInOverview ? 609 : 524
+            // 動態對齊首頁「額度總覽」總高度（含 Grok Bot 時面板總高 759pt/1518px，不含時 674pt/1348px），扣除單行 Notion 狀態列 29pt 後維持等高零腰斬
+            let baseViewport: CGFloat = grokSectionActiveInOverview ? 609 : 524
+            let viewportHeight: CGFloat = baseViewport - stripDeduction
 
             ZStack(alignment: .bottom) {
                 ScrollView(.vertical, showsIndicators: false) {
@@ -581,6 +612,272 @@ private struct ProjectUsageRow: View {
 }
 
 // MARK: - 輕量微膠囊篩選組件
+
+private struct NotionLeaderboardStatusStrip: View {
+    @ObservedObject var store: QuotaStore
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var spinAngle: Double = 0
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            statusLeadingIcon
+
+            Text(statusMessageText)
+                .font(.system(size: 10.5, weight: statusIsError ? .medium : .regular))
+                .monospacedDigit()
+                .foregroundStyle(statusTextColor)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(statusTooltipText)
+
+            Spacer(minLength: 6)
+
+            trailingActions
+        }
+        .padding(.horizontal, 15)
+        .background(QuotaPalette.chromeSurface(isDark: isDark).opacity(0.45))
+    }
+
+    private var statusIsError: Bool {
+        if case .error = store.notionStatus.phase { return true }
+        return false
+    }
+
+    private var statusTextColor: Color {
+        switch store.notionStatus.phase {
+        case .error:
+            return QuotaPalette.statusTextColor(for: .warning, isOverPace: true, isDark: isDark)
+        case .connecting, .syncing:
+            return .primary
+        case .idle:
+            return QuotaPalette.mutedText(isDark: isDark)
+        case .unconfigured:
+            return QuotaPalette.mutedText(isDark: isDark)
+        }
+    }
+
+    @ViewBuilder
+    private var statusLeadingIcon: some View {
+        switch store.notionStatus.phase {
+        case .connecting, .syncing:
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(QuotaPalette.healthyFill(isDark: isDark))
+                .rotationEffect(.degrees(spinAngle))
+                .onAppear {
+                    withAnimation(.linear(duration: 0.95).repeatForever(autoreverses: false)) {
+                        spinAngle = 360
+                    }
+                }
+                .onDisappear {
+                    spinAngle = 0
+                }
+        case .error:
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(QuotaPalette.warningFill(isDark: isDark))
+        case .idle:
+            if store.notionConfig != nil {
+                Circle()
+                    .fill(QuotaPalette.healthyFill(isDark: isDark))
+                    .frame(width: 6, height: 6)
+            } else {
+                Image(systemName: "square.and.arrow.up.on.square")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
+            }
+        case .unconfigured:
+            Image(systemName: "square.and.arrow.up.on.square")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
+        }
+    }
+
+    private var statusMessageText: String {
+        switch store.notionStatus.phase {
+        case .connecting:
+            return "正在連接並初始化 Notion 資料庫…"
+        case .syncing(let done, let total):
+            if total > 0 {
+                return "Notion 同步中 · \(done)/\(total) 筆"
+            }
+            return "Notion 正在比對差異明細…"
+        case .error(let msg):
+            return msg
+        case .idle:
+            if store.notionConfig != nil {
+                if let syncedAt = store.notionStatus.lastSyncedAt {
+                    let rel = QuotaFormatting.relativeUpdatedText(from: syncedAt, now: store.now)
+                    if store.notionStatus.totalTrackedRows > 0 {
+                        return "Notion 已同步 · \(rel)（\(store.notionStatus.totalTrackedRows) 筆）"
+                    }
+                    return "Notion 已同步 · \(rel)"
+                }
+                return "Notion 已連結 · 待同步每日排行"
+            }
+            return "自動將每日專案 Token 排行歸檔至 Notion"
+        case .unconfigured:
+            return "自動將每日專案 Token 排行歸檔至 Notion"
+        }
+    }
+
+    private var statusTooltipText: String {
+        if case .error(let msg) = store.notionStatus.phase {
+            return msg
+        }
+        if let cfg = store.notionConfig {
+            return "已綁定 Notion 資料庫：\(cfg.databaseTitle)"
+        }
+        return "點擊右側「連結設定」綁定 Notion Internal Integration"
+    }
+
+    @ViewBuilder
+    private var trailingActions: some View {
+        if store.notionConfig != nil {
+            HStack(spacing: 5) {
+                if !store.notionStatus.isBusy {
+                    StripMicroButton(
+                        title: statusIsError ? "重試" : "立即同步",
+                        systemImage: "arrow.triangle.2.circlepath",
+                        prominent: statusIsError,
+                        isDark: isDark
+                    ) {
+                        Task { await store.syncNotionNow(forceFullReconcile: false) }
+                    }
+                    .help("立即差異同步近 30 日專案排行明細至 Notion")
+                }
+
+                StripMicroIconButton(
+                    systemImage: "arrow.up.right.square",
+                    isDark: isDark,
+                    accessibilityLabel: "開啟 Notion 排行榜資料庫"
+                ) {
+                    store.openNotionDatabaseInBrowser()
+                }
+                .help("在瀏覽器／Notion 開啟此排行榜資料庫")
+
+                if statusIsError {
+                    StripMicroIconButton(
+                        systemImage: "slider.horizontal.3",
+                        isDark: isDark,
+                        accessibilityLabel: "開啟 Notion 同步設定"
+                    ) {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            store.focusNotionInSettings = true
+                            store.showingSettings = true
+                        }
+                    }
+                    .help("檢查 Notion 連線設定")
+                }
+            }
+        } else if !store.notionStatus.isBusy {
+            HStack(spacing: 4) {
+                StripMicroButton(
+                    title: "連結設定",
+                    systemImage: "link.badge.plus",
+                    prominent: true,
+                    isDark: isDark
+                ) {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        store.focusNotionInSettings = true
+                        store.showingSettings = true
+                    }
+                }
+                .help("前往偏好設定綁定 Notion 頁面並自動建立排行榜資料庫")
+
+                StripMicroIconButton(
+                    systemImage: "xmark",
+                    isDark: isDark,
+                    accessibilityLabel: "隱藏 Notion 提示列"
+                ) {
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        store.hideUnconfiguredNotionBanner = true
+                    }
+                }
+                .help("隱藏此提示（仍可隨時於右上角偏好設定綁定 Notion）")
+            }
+        }
+    }
+
+    private struct StripMicroButton: View {
+        let title: String
+        let systemImage: String
+        let prominent: Bool
+        let isDark: Bool
+        let action: () -> Void
+
+        @State private var isHovered = false
+
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 3.5) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 9.5, weight: .semibold))
+                    Text(title)
+                        .font(.system(size: 10, weight: .medium))
+                }
+                .padding(.horizontal, 6.5)
+                .padding(.vertical, 2.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(backgroundFill)
+                )
+                .foregroundStyle(foregroundFill)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.12)) {
+                    isHovered = hovering
+                }
+            }
+        }
+
+        private var backgroundFill: Color {
+            if prominent {
+                return QuotaPalette.healthyFill(isDark: isDark).opacity(isHovered ? (isDark ? 0.28 : 0.22) : (isDark ? 0.20 : 0.14))
+            }
+            return isHovered ? QuotaPalette.trackBackground(isDark: isDark) : QuotaPalette.badgeBackground(isDark: isDark)
+        }
+
+        private var foregroundFill: Color {
+            if prominent {
+                return QuotaPalette.accentBadgeText(isDark: isDark)
+            }
+            return isHovered ? .primary : QuotaPalette.mutedText(isDark: isDark)
+        }
+    }
+
+    private struct StripMicroIconButton: View {
+        let systemImage: String
+        let isDark: Bool
+        let accessibilityLabel: String
+        let action: () -> Void
+
+        @State private var isHovered = false
+
+        var body: some View {
+            Button(action: action) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(isHovered ? Color.primary : QuotaPalette.mutedText(isDark: isDark))
+                    .frame(width: 20, height: 19)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(isHovered ? QuotaPalette.trackBackground(isDark: isDark) : Color.clear)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(accessibilityLabel)
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.12)) {
+                    isHovered = hovering
+                }
+            }
+        }
+    }
+}
 
 private struct CompactPillGroup<Item: Identifiable & Equatable>: View {
     let items: [Item]

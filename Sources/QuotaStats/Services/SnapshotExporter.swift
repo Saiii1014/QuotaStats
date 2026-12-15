@@ -227,7 +227,7 @@ enum SnapshotExporter {
             ProjectTokenRecord(
                 id: "demo-3",
                 projectName: "QuotaStats",
-                displayPath: "~/…/scratch/QuotaStats",
+                displayPath: "~/Workspace/QuotaStats",
                 fullPath: nil,
                 isUnassigned: false,
                 codexTokens: 0,
@@ -286,6 +286,23 @@ enum SnapshotExporter {
             thirtyDayRecords: sampleProjects,
             updatedAt: now
         )
+
+        store.notionConfig = NotionSyncConfig(
+            databaseId: "00000000-0000-0000-0000-000000000000",
+            databaseTitle: "QuotaStats 專案 Token 每日排行",
+            databaseURL: "https://www.notion.so/",
+            titlePropertyName: "紀錄標題",
+            autoSyncInterval: .thirtyMinutes,
+            includeUnassigned: true,
+            distinguishDevice: false,
+            deviceLabel: "MacBook-Pro"
+        )
+        store.notionStatus = NotionSyncStatus(
+            phase: .idle,
+            lastSyncedAt: now.addingTimeInterval(-180),
+            lastSyncedRowCount: 5,
+            totalTrackedRows: 34
+        )
         return store
     }
 
@@ -338,7 +355,7 @@ enum SnapshotExporter {
             to: outDir.appendingPathComponent("macos-popover-alert-states.png")
         )
 
-        // 4. 渲染內聯偏好設定頁與錯誤恢復態
+        // 4. 渲染內聯偏好設定頁（未綁定表單態與已綁定管理態）與錯誤恢復態
         let settingsStore = makeStressScenarioStore()
         settingsStore.showingSettings = true
         try renderPopoverView(
@@ -346,6 +363,15 @@ enum SnapshotExporter {
                 .environment(\.colorScheme, .dark),
             appearanceName: .darkAqua,
             to: outDir.appendingPathComponent("macos-popover-settings.png")
+        )
+
+        let settingsConnectedStore = makePublicDemoHealthyStore()
+        settingsConnectedStore.showingSettings = true
+        try renderPopoverView(
+            DashboardPopoverView(store: settingsConnectedStore, solidSnapshotBackground: true)
+                .environment(\.colorScheme, .dark),
+            appearanceName: .darkAqua,
+            to: outDir.appendingPathComponent("macos-popover-settings-connected.png")
         )
 
         let errorStore = makeErrorRecoveryStore()

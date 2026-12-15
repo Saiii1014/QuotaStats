@@ -362,7 +362,7 @@ struct DashboardPopoverView: View {
     private var footerBar: some View {
         HStack(spacing: 10) {
             if store.showingSettings {
-                Text("QuotaStats v1.2")
+                Text("QuotaStats v1.3")
                     .font(.system(size: 10.5, weight: .medium))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -451,12 +451,25 @@ struct SettingsInlineView: View {
     @ObservedObject var store: QuotaStore
     @Environment(\.colorScheme) private var colorScheme
 
+    @State private var notionSecretInput: String = ""
+    @State private var notionTargetInput: String = ""
+    @State private var draftAutoInterval: NotionSyncInterval = .thirtyMinutes
+    @State private var draftIncludeUnassigned: Bool = true
+    @State private var draftDistinguishDevice: Bool = false
+    @State private var isEditingNotionBinding: Bool = false
+    @FocusState private var focusedNotionField: NotionField?
+
+    private enum NotionField: Hashable {
+        case secret
+        case target
+    }
+
     private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 11.5) {
             // 1. 頂部 Menu Bar 顯示樣式與平台勾選
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 6.5) {
                 Text("系統列（Menu Bar）外觀")
                     .font(.system(size: 12.5, weight: .semibold))
 
@@ -612,10 +625,18 @@ struct SettingsInlineView: View {
                 .toggleStyle(VernierCheckboxStyle(isDark: isDark))
             }
 
+            Rectangle()
+                .fill(QuotaPalette.hairline(isDark: isDark))
+                .frame(height: 1)
+
+            // 4. Notion 專案排行同步整合
+            notionSettingsSection
+
             HStack {
                 Spacer()
                 Button {
                     withAnimation(.easeOut(duration: 0.16)) {
+                        store.focusNotionInSettings = false
                         store.showingSettings = false
                     }
                 } label: {
@@ -632,9 +653,444 @@ struct SettingsInlineView: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
             }
-            .padding(.top, 2)
+            .padding(.top, 1)
         }
         .padding(.horizontal, 15)
-        .padding(.vertical, 13)
+        .padding(.vertical, 12)
+        .onAppear {
+            if let cfg = store.notionConfig {
+                draftAutoInterval = cfg.autoSyncInterval
+                draftIncludeUnassigned = cfg.includeUnassigned
+                draftDistinguishDevice = cfg.distinguishDevice
+            }
+            if store.focusNotionInSettings {
+                if store.notionConfig == nil {
+                    focusedNotionField = .secret
+                }
+                store.focusNotionInSettings = false
+            }
+        }
+    }
+
+    // MARK: - Notion 專案排行同步設定分區
+
+    @ViewBuilder
+    private var notionSettingsSection: some View {
+        VStack(alignment: .leading, spacing: 7.5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Notion 專案排行同步")
+                    .font(.system(size: 12.5, weight: .semibold))
+
+                Spacer()
+
+                if let cfg = store.notionConfig, !isEditingNotionBinding {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(QuotaPalette.healthyFill(isDark: isDark))
+                            .frame(width: 6, height: 6)
+                        Text("已連結")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(QuotaPalette.accentBadgeText(isDark: isDark))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.16 : 0.12))
+                    )
+                    .help("已綁定資料庫：\(cfg.databaseTitle)")
+                } else {
+                    Button {
+                        if let url = URL(string: "https://www.notion.so/profile/integrations") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("取得金鑰")
+                                .font(.system(size: 10, weight: .medium))
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 8.5, weight: .semibold))
+                        }
+                        .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                    }
+                    .buttonStyle(.plain)
+                    .help("開啟 Notion Integrations 頁面建立 Internal Integration Secret")
+                }
+            }
+
+            if let cfg = store.notionConfig, !isEditingNotionBinding {
+                connectedNotionControls(config: cfg)
+            } else {
+                unconnectedNotionBindingForm
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func connectedNotionControls(config: NotionSyncConfig) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: "tablecells")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(QuotaPalette.healthyFill(isDark: isDark))
+
+                Text(config.databaseTitle)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    store.openNotionDatabaseInBrowser()
+                } label: {
+                    Text("開啟")
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                        )
+                        .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    isEditingNotionBinding = true
+                    notionTargetInput = config.databaseURL ?? config.databaseId
+                } label: {
+                    Text("更換")
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                        )
+                        .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    store.disconnectNotion()
+                    notionSecretInput = ""
+                    notionTargetInput = ""
+                    isEditingNotionBinding = false
+                } label: {
+                    Text("解綁")
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                        )
+                        .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
+                }
+                .buttonStyle(.plain)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("背景差異同步頻率（跨日與喚醒亦自動補齊）")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+
+                HStack(spacing: 3) {
+                    ForEach(NotionSyncInterval.allCases) { interval in
+                        let active = (config.autoSyncInterval == interval)
+                        Button {
+                            store.updateNotionAutoSyncInterval(interval)
+                        } label: {
+                            Text(interval.displayName)
+                                .font(.system(size: 10.5, weight: active ? .semibold : .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(
+                                    active
+                                        ? QuotaPalette.accentBadgeText(isDark: isDark)
+                                        : QuotaPalette.mutedText(isDark: isDark)
+                                )
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 3.5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(
+                                            active
+                                                ? QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.22 : 0.16)
+                                                : Color.clear
+                                        )
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                    }
+                }
+                .padding(2)
+                .background(
+                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                        .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                )
+            }
+
+            Toggle(
+                isOn: Binding(
+                    get: { config.includeUnassigned },
+                    set: { store.updateNotionIncludeUnassigned($0) }
+                )
+            ) {
+                Text("包含未綁定專案目錄之「全域對話」")
+                    .font(.system(size: 11))
+            }
+            .toggleStyle(VernierCheckboxStyle(isDark: isDark))
+
+            Toggle(
+                isOn: Binding(
+                    get: { config.distinguishDevice },
+                    set: { store.updateNotionDistinguishDevice($0) }
+                )
+            ) {
+                Text("多台 Mac 共用區分（附加裝置標籤：\(config.deviceLabel)）")
+                    .font(.system(size: 11))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .toggleStyle(VernierCheckboxStyle(isDark: isDark))
+
+            notionInlineFeedbackRow(showManualActions: true)
+        }
+    }
+
+    @ViewBuilder
+    private var unconnectedNotionBindingForm: some View {
+        VStack(alignment: .leading, spacing: 6.5) {
+            Text("在 Notion 目標頁面右上角「⋯ → Connections」授權你的 Integration 後，貼上金鑰與頁面連結即可一鍵建立每日排行表並回填近 30 日紀錄。")
+                .font(.system(size: 10, weight: .regular))
+                .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
+                .fixedSize(horizontal: false, vertical: true)
+
+            // 1. Integration Secret 密碼欄位
+            HStack(spacing: 5) {
+                SecureField("Notion Integration Secret (ntn_...)", text: $notionSecretInput)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11))
+                    .focused($focusedNotionField, equals: .secret)
+
+                Button {
+                    if let pasted = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !pasted.isEmpty {
+                        notionSecretInput = pasted
+                    }
+                } label: {
+                    Text("貼上")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(QuotaPalette.trackBackground(isDark: isDark))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(
+                        focusedNotionField == .secret
+                            ? QuotaPalette.healthyFill(isDark: isDark).opacity(0.65)
+                            : QuotaPalette.hairline(isDark: isDark),
+                        lineWidth: 1
+                    )
+            )
+
+            // 2. Notion 父頁面或既有資料庫連結欄位
+            HStack(spacing: 5) {
+                TextField("Notion 父頁面或既有資料庫連結 (https://notion.so/...)", text: $notionTargetInput)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11))
+                    .focused($focusedNotionField, equals: .target)
+
+                Button {
+                    if let pasted = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !pasted.isEmpty {
+                        notionTargetInput = pasted
+                    }
+                } label: {
+                    Text("貼上")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(QuotaPalette.trackBackground(isDark: isDark))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(
+                        focusedNotionField == .target
+                            ? QuotaPalette.healthyFill(isDark: isDark).opacity(0.65)
+                            : QuotaPalette.hairline(isDark: isDark),
+                        lineWidth: 1
+                    )
+            )
+
+            HStack(spacing: 6) {
+                let canSubmit = !store.notionStatus.isBusy
+                    && !notionTargetInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && (!notionSecretInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isEditingNotionBinding)
+
+                Button {
+                    let effectiveSecret: String = {
+                        let typed = notionSecretInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !typed.isEmpty { return typed }
+                        return NotionCredentialStore.load()?.secret ?? ""
+                    }()
+                    Task {
+                        let ok = await store.connectAndProvisionNotion(
+                            secret: effectiveSecret,
+                            targetInput: notionTargetInput,
+                            autoSyncInterval: draftAutoInterval,
+                            includeUnassigned: draftIncludeUnassigned,
+                            distinguishDevice: draftDistinguishDevice
+                        )
+                        if ok {
+                            notionSecretInput = ""
+                            isEditingNotionBinding = false
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: store.notionStatus.isBusy ? "arrow.triangle.2.circlepath" : "link.badge.plus")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(store.notionStatus.isBusy ? "正在連接並同步…" : "連接並建立每日排行表（自動回填 30 日）")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(
+                                canSubmit
+                                    ? QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.22 : 0.16)
+                                    : QuotaPalette.badgeBackground(isDark: isDark)
+                            )
+                    )
+                    .foregroundStyle(
+                        canSubmit
+                            ? QuotaPalette.accentBadgeText(isDark: isDark)
+                            : QuotaPalette.mutedText(isDark: isDark).opacity(0.82)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSubmit)
+
+                if isEditingNotionBinding {
+                    Button {
+                        isEditingNotionBinding = false
+                    } label: {
+                        Text("取消")
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer()
+            }
+
+            notionInlineFeedbackRow(showManualActions: false)
+        }
+    }
+
+    @ViewBuilder
+    private func notionInlineFeedbackRow(showManualActions: Bool) -> some View {
+        switch store.notionStatus.phase {
+        case .error(let msg):
+            HStack(alignment: .top, spacing: 5) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(QuotaPalette.warningFill(isDark: isDark))
+                    .padding(.top, 1)
+                Text(msg)
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(QuotaPalette.statusTextColor(for: .warning, isOverPace: true, isDark: isDark))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .connecting:
+            Text("正在驗證 Notion 權限並檢查資料庫欄位…")
+                .font(.system(size: 10, weight: .regular))
+                .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+        case .syncing(let done, let total):
+            Text(total > 0 ? "正在寫入 Notion 明細（\(done) / \(total) 筆）…" : "正在比對近 30 日專案差異明細…")
+                .font(.system(size: 10, weight: .regular))
+                .monospacedDigit()
+                .foregroundStyle(QuotaPalette.accentBadgeText(isDark: isDark))
+        case .idle, .unconfigured:
+            if showManualActions {
+                HStack(spacing: 6) {
+                    Button {
+                        Task { await store.syncNotionNow(forceFullReconcile: false) }
+                    } label: {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Text("立即差異同步")
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                .fill(QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.20 : 0.14))
+                        )
+                        .foregroundStyle(QuotaPalette.accentBadgeText(isDark: isDark))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        Task { await store.syncNotionNow(forceFullReconcile: true) }
+                    } label: {
+                        Text("重新對齊近 30 日明細")
+                            .font(.system(size: 10.5, weight: .regular))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                    .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                            )
+                            .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer(minLength: 4)
+
+                    if let synced = store.notionStatus.lastSyncedAt {
+                        Text("\(QuotaFormatting.relativeUpdatedText(from: synced, now: store.now))")
+                            .font(.system(size: 10, weight: .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
+                    }
+                }
+            }
+        }
     }
 }

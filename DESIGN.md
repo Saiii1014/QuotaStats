@@ -184,7 +184,8 @@ QuotaStats 以 macOS 原生硬體監控工具（如 `Stats.app`）與精密游�
 
 ### Header View Switcher & Per-Project Leaderboard
 - **Header Segmented Pill:** 位於頂部 `chromeSurface` 工具列內，以 `6px` 外圓角微槽包覆 `額度總覽`（`⌘1`）與 `專案排行`（`⌘2`）雙視圖切換鈕，維持首頁零捲動的同時提供深度專案歸戶分析；即時同步時間戳則常駐顯示於底部狀態列。
-- **Dual-Provider Segmented Project Row:** 每一專案列由資料夾語意圖示（含 Codex 用量時為 Vernier Teal 青翠色，純 Antigravity 專案為冷銀石墨色 `agy-segment`）、專案名稱（常駐可聚焦 Finder 快速開啟鈕與右鍵複製路徑）、`6px` 高真實總池佔比雙段構成進度軌（色棒總長對應佔全體總池比例 `0%–100%`，左段青翠與右段冷銀石墨之間保留 `1.5px` 卡尺分界微縫與 `3.5px` 最小可見寬度），以及底行對話場次、快取命中率與輸出 Token 明細組成。超長清單依 Grok Bot 區塊顯示狀態動態錨定 `609px` 或 `524px` 穩定視口高度（使面板總高與首頁 `759px` / `674px` 精準對齊）並提供綁定真實捲動偏移量的 `3px` 動態比例捲動軌與底部漸層遮罩。
+- **Notion Leaderboard Status Strip:** 嵌入於「專案排行」篩選摘要區下方的 `28px` 單行次級狀態列（含 `1px` 髮絲分隔線共 `29px`）。未綁定時提供可關閉的單行「連結設定」引導；綁定後左側以青翠圓點／旋轉同步圖示／琥珀警示圖示呈現同步進度與累計追蹤筆數，右側提供「立即同步」與「開啟 Notion 表」微按鈕。
+- **Dual-Provider Segmented Project Row:** 每一專案列由資料夾語意圖示（含 Codex 用量時為 Vernier Teal 青翠色，純 Antigravity 專案為冷銀石墨色 `agy-segment`）、專案名稱（常駐可聚焦 Finder 快速開啟鈕與右鍵複製路徑）、`6px` 高真實總池佔比雙段構成進度軌（色棒總長對應佔全體總池比例 `0%–100%`，左段青翠與右段冷銀石墨之間保留 `1.5px` 卡尺分界微縫與 `3.5px` 最小可見寬度），以及底行對話場次、快取命中率與輸出 Token 明細組成。超長清單依 Grok Bot 區塊與 Notion 狀態列顯示狀態動態錨定 `580px`／`609px` 或 `495px`／`524px` 穩定視口高度（使面板總高與首頁 `759px` / `674px` 精準對齊，一頁完整呈現 8 列或 9 列整數專案零腰斬）並提供綁定真實捲動偏移量的 `3px` 動態比例捲動軌與底部漸層遮罩。
 
 ## Do's and Don'ts
 

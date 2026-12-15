@@ -13,8 +13,17 @@ final class QuotaStore: ObservableObject {
     @Published var isRefreshing: Bool = false
     @Published var now: Date = Date()
     @Published var showingSettings: Bool = false
+    @Published var focusNotionInSettings: Bool = false
     @Published var selectedTab: DashboardTab = .overview
     @Published var projectProviderFilter: ProjectProviderFilter = .all
+    @Published var notionConfig: NotionSyncConfig?
+    @Published var notionStatus: NotionSyncStatus = NotionSyncStatus()
+
+    @Published var hideUnconfiguredNotionBanner: Bool {
+        didSet {
+            defaults.set(hideUnconfiguredNotionBanner, forKey: Keys.hideUnconfiguredNotionBanner)
+        }
+    }
 
     @Published var projectTimeRange: ProjectTimeRange {
         didSet {
@@ -102,6 +111,7 @@ final class QuotaStore: ObservableObject {
     private let defaults = UserDefaults.standard
     private let notificationManager = QuotaNotificationManager()
     private var pollingTimer: Timer?
+    private var notionSyncTimer: Timer?
     private var clockTimer: Timer?
     private var sessionWatcher: SessionFileWatcher?
     private var wakeObserver: NSObjectProtocol?
@@ -118,6 +128,7 @@ final class QuotaStore: ObservableObject {
         static let showCodexInMenuBar = "qs.showCodexInMenuBar"
         static let showAgyInMenuBar = "qs.showAgyInMenuBar"
         static let showGrokInMenuBar = "qs.showGrokInMenuBar"
+        static let hideUnconfiguredNotionBanner = "qs.hideUnconfiguredNotionBanner"
     }
 
     // MARK: - 初始化
@@ -140,10 +151,12 @@ final class QuotaStore: ObservableObject {
         let savedMins = defaults.integer(forKey: Keys.refreshIntervalMinutes)
         self.refreshIntervalMinutes = [1, 3, 5, 15].contains(savedMins) ? savedMins : 3
         self.projectTimeRange = ProjectTimeRange(rawValue: defaults.string(forKey: Keys.projectTimeRange) ?? "") ?? .sevenDays
+        self.hideUnconfiguredNotionBanner = defaults.object(forKey: Keys.hideUnconfiguredNotionBanner) as? Bool ?? false
         self.launchAtLogin = LaunchAtLoginManager.isEnabled
 
         if !mockMode {
             loadPersistedCache()
+            loadPersistedNotionState()
             setupRuntimeMonitors()
             if notificationsEnabled {
                 notificationManager.requestAuthorizationIfNeeded()
@@ -325,6 +338,7 @@ final class QuotaStore: ObservableObject {
             notificationsEnabled: self.notificationsEnabled
         )
         onMenuBarAppearanceChanged?()
+        await syncNotionIfDue()
     }
 
     func refreshIfStaleOnPopoverOpen() {
@@ -343,11 +357,14 @@ final class QuotaStore: ObservableObject {
 
     private func setupRuntimeMonitors() {
         reschedulePollingTimer()
+        rescheduleNotionSyncTimer()
 
-        // 每 30 秒更新一次相對時間與倒數計時顯示（零外部 CLI 開銷）
+        // 每 30 秒更新一次相對時間與倒數計時顯示（零外部 CLI 開銷，並順帶檢查跨日換日 Notion 自動歸檔）
         clockTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.now = Date()
+                guard let self else { return }
+                self.now = Date()
+                await self.syncNotionIfDayRolledOver()
             }
         }
 
@@ -370,8 +387,10 @@ final class QuotaStore: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.sessionWatcher?.rebuildWatchers()
-                await self?.refreshAll(force: true)
+                guard let self else { return }
+                self.sessionWatcher?.rebuildWatchers()
+                await self.refreshAll(force: true)
+                await self.syncNotionOnWakeIfNeeded()
             }
         }
     }
@@ -415,6 +434,214 @@ final class QuotaStore: ObservableObject {
         )
         if let data = try? JSONEncoder().encode(cache) {
             try? data.write(to: Self.cacheFileURL, options: .atomic)
+        }
+    }
+
+    // MARK: - Notion 專案排行同步控制
+
+    private func loadPersistedNotionState() {
+        guard let stored = NotionCredentialStore.load(),
+              !stored.secret.isEmpty,
+              let config = stored.config else {
+            self.notionConfig = nil
+            self.notionStatus = NotionSyncStatus(phase: .unconfigured)
+            return
+        }
+        self.notionConfig = config
+        self.notionStatus = NotionSyncStatus(phase: .idle)
+        let dbId = config.databaseId
+        Task {
+            let summary = await NotionSyncService.shared.loadSavedLedgerSummary(for: dbId)
+            self.notionStatus.lastSyncedAt = summary.lastSyncedAt
+            self.notionStatus.totalTrackedRows = summary.trackedRows
+        }
+    }
+
+    func rescheduleNotionSyncTimer() {
+        notionSyncTimer?.invalidate()
+        notionSyncTimer = nil
+        guard !isMockMode,
+              let config = notionConfig,
+              config.autoSyncInterval != .manual else {
+            return
+        }
+        let intervalSec = TimeInterval(max(config.autoSyncInterval.rawValue, 15) * 60)
+        notionSyncTimer = Timer.scheduledTimer(withTimeInterval: intervalSec, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.syncNotionNow(forceFullReconcile: false)
+            }
+        }
+    }
+
+    func connectAndProvisionNotion(
+        secret: String,
+        targetInput: String,
+        autoSyncInterval: NotionSyncInterval = .thirtyMinutes,
+        includeUnassigned: Bool = true,
+        distinguishDevice: Bool = false,
+        deviceLabel: String = ""
+    ) async -> Bool {
+        guard !isMockMode else { return false }
+        notionStatus.phase = .connecting
+
+        do {
+            let trimmedSecret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+            let config = try await NotionSyncService.shared.connectAndProvisionDatabase(
+                secret: trimmedSecret,
+                targetInput: targetInput,
+                autoSyncInterval: autoSyncInterval,
+                includeUnassigned: includeUnassigned,
+                distinguishDevice: distinguishDevice,
+                deviceLabel: deviceLabel
+            )
+            try NotionCredentialStore.save(secret: trimmedSecret, config: config)
+            self.notionConfig = config
+            self.hideUnconfiguredNotionBanner = false
+            self.notionStatus.phase = .idle
+            rescheduleNotionSyncTimer()
+
+            // 綁定完成後立即自動回填近 30 日每日專案明細
+            await syncNotionNow(forceFullReconcile: true)
+            return true
+        } catch {
+            notionStatus.phase = .error(message: error.localizedDescription)
+            return false
+        }
+    }
+
+    func syncNotionNow(forceFullReconcile: Bool = false) async {
+        guard !isMockMode else { return }
+        guard !notionStatus.isBusy else { return }
+        guard let config = notionConfig,
+              let stored = NotionCredentialStore.load(),
+              !stored.secret.isEmpty else {
+            notionStatus.phase = .unconfigured
+            return
+        }
+
+        notionStatus.phase = .syncing(completed: 0, total: 0)
+
+        do {
+            let dailyRecords = await ProjectTokenService.shared.fetchDailyProjectRecords(days: 30)
+            let result = try await NotionSyncService.shared.syncDailyRecords(
+                records: dailyRecords,
+                secret: stored.secret,
+                config: config,
+                forceFullReconcile: forceFullReconcile
+            ) { [weak self] done, total in
+                Task { @MainActor [weak self] in
+                    self?.notionStatus.phase = .syncing(completed: done, total: total)
+                }
+            }
+            notionStatus.phase = .idle
+            notionStatus.lastSyncedAt = result.syncedAt
+            notionStatus.lastSyncedRowCount = result.upsertedCount
+            notionStatus.totalTrackedRows = result.totalTrackedRows
+        } catch {
+            notionStatus.phase = .error(message: error.localizedDescription)
+        }
+    }
+
+    func updateNotionAutoSyncInterval(_ interval: NotionSyncInterval) {
+        guard var config = notionConfig else { return }
+        guard config.autoSyncInterval != interval else { return }
+        config.autoSyncInterval = interval
+        notionConfig = config
+        NotionCredentialStore.updateConfigOnly(config)
+        rescheduleNotionSyncTimer()
+    }
+
+    func updateNotionIncludeUnassigned(_ include: Bool) {
+        guard var config = notionConfig else { return }
+        guard config.includeUnassigned != include else { return }
+        config.includeUnassigned = include
+        notionConfig = config
+        NotionCredentialStore.updateConfigOnly(config)
+        Task { await syncNotionNow(forceFullReconcile: false) }
+    }
+
+    func updateNotionDistinguishDevice(_ distinguish: Bool, deviceLabel: String? = nil) {
+        guard var config = notionConfig else { return }
+        config.distinguishDevice = distinguish
+        if let label = deviceLabel, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            config.deviceLabel = NotionTargetParser.sanitizeSelectOption(label)
+        } else if config.deviceLabel.isEmpty {
+            config.deviceLabel = NotionTargetParser.defaultDeviceName()
+        }
+        notionConfig = config
+        NotionCredentialStore.updateConfigOnly(config)
+        Task { await syncNotionNow(forceFullReconcile: false) }
+    }
+
+    func disconnectNotion() {
+        notionSyncTimer?.invalidate()
+        notionSyncTimer = nil
+        NotionCredentialStore.clearAll()
+        notionConfig = nil
+        notionStatus = NotionSyncStatus(phase: .unconfigured)
+        Task { await NotionSyncService.shared.resetLedger() }
+    }
+
+    func openNotionDatabaseInBrowser() {
+        let targetURLString: String
+        if let urlStr = notionConfig?.databaseURL, !urlStr.isEmpty {
+            targetURLString = urlStr
+        } else if let dbId = notionConfig?.databaseId {
+            let compact = dbId.replacingOccurrences(of: "-", with: "")
+            targetURLString = "https://www.notion.so/\(compact)"
+        } else {
+            return
+        }
+        if let url = URL(string: targetURLString) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func syncNotionIfDue() async {
+        guard !isMockMode,
+              let config = notionConfig,
+              config.autoSyncInterval != .manual,
+              !notionStatus.isBusy else {
+            return
+        }
+        let minSec = TimeInterval(max(config.autoSyncInterval.rawValue, 15) * 60)
+        if let last = notionStatus.lastSyncedAt {
+            let elapsed = Date().timeIntervalSince(last)
+            let crossedDay = !Calendar.current.isDateInToday(last)
+            if elapsed >= minSec || crossedDay {
+                await syncNotionNow(forceFullReconcile: false)
+            }
+        } else {
+            await syncNotionNow(forceFullReconcile: false)
+        }
+    }
+
+    private func syncNotionIfDayRolledOver() async {
+        guard !isMockMode,
+              let config = notionConfig,
+              config.autoSyncInterval != .manual,
+              !notionStatus.isBusy,
+              let last = notionStatus.lastSyncedAt else {
+            return
+        }
+        if !Calendar.current.isDateInToday(last) {
+            await syncNotionNow(forceFullReconcile: false)
+        }
+    }
+
+    private func syncNotionOnWakeIfNeeded() async {
+        guard !isMockMode,
+              let config = notionConfig,
+              config.autoSyncInterval != .manual,
+              !notionStatus.isBusy else {
+            return
+        }
+        if let last = notionStatus.lastSyncedAt {
+            if Date().timeIntervalSince(last) >= 180 || !Calendar.current.isDateInToday(last) {
+                await syncNotionNow(forceFullReconcile: false)
+            }
+        } else {
+            await syncNotionNow(forceFullReconcile: false)
         }
     }
 }
