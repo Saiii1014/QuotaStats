@@ -362,7 +362,7 @@ struct DashboardPopoverView: View {
     private var footerBar: some View {
         HStack(spacing: 10) {
             if store.showingSettings {
-                Text("QuotaStats v1.3")
+                Text("QuotaStats v1.3.1")
                     .font(.system(size: 10.5, weight: .medium))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -618,11 +618,24 @@ struct SettingsInlineView: View {
                 }
                 .toggleStyle(VernierCheckboxStyle(isDark: isDark))
 
-                Toggle(isOn: $store.launchAtLogin) {
-                    Text("登入時自動啟動")
-                        .font(.system(size: 11.5))
+                HStack {
+                    Toggle(isOn: $store.launchAtLogin) {
+                        Text("登入時自動啟動")
+                            .font(.system(size: 11.5))
+                    }
+                    .toggleStyle(VernierCheckboxStyle(isDark: isDark))
+
+                    Spacer()
+
+                    Button {
+                        LaunchAtLoginManager.openSystemSettings()
+                    } label: {
+                        Text("於系統設定檢視…")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .toggleStyle(VernierCheckboxStyle(isDark: isDark))
             }
 
             Rectangle()

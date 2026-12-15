@@ -14,6 +14,12 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
 
     static func main() {
         let args = CommandLine.arguments
+        if args.contains("--enable-login-item") {
+            let status = LaunchAtLoginManager.setEnabled(true)
+            print("SMAPPSERVICE_STATUS: \(status.rawValue)")
+            exit(status == .enabled ? 0 : 2)
+        }
+
         if args.contains("--export-daily-json") {
             Task {
                 let records = await ProjectTokenService.shared.fetchDailyProjectRecords(days: 30)
@@ -79,6 +85,14 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 自動將舊版 LaunchAgent plist 平滑遷移至 macOS 系統設定「登入時打開」(SMAppService)
+        if FileManager.default.fileExists(
+            atPath: FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/LaunchAgents/app.quotastats.macos.plist").path
+        ) {
+            _ = LaunchAtLoginManager.setEnabled(true)
+        }
+
         installStandardEditMenuForTextFields()
         store = QuotaStore(mockMode: false)
 

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ServiceManagement
 import UserNotifications
 
 // MARK: - Codex Session 本地目錄變更即時監聽
@@ -79,47 +80,60 @@ final class SessionFileWatcher {
     }
 }
 
-// MARK: - 登入自動啟動管理（LaunchAgent plist）
+// MARK: - 登入自動啟動管理（macOS 原生 SMAppService 登入項目）
 
 enum LaunchAtLoginManager {
-    private static let agentLabel = "app.quotastats.macos"
+    private static let legacyAgentLabel = "app.quotastats.macos"
 
-    private static var plistURL: URL {
+    private static var legacyPlistURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/LaunchAgents/\(agentLabel).plist")
+            .appendingPathComponent("Library/LaunchAgents/\(legacyAgentLabel).plist")
     }
 
     static var isEnabled: Bool {
-        FileManager.default.fileExists(atPath: plistURL.path)
+        let status = SMAppService.mainApp.status
+        if status == .enabled {
+            return true
+        }
+        return FileManager.default.fileExists(atPath: legacyPlistURL.path)
     }
 
-    static func setEnabled(_ enabled: Bool) {
-        let fm = FileManager.default
-        if !enabled {
-            try? fm.removeItem(at: plistURL)
-            return
+    @discardableResult
+    static func setEnabled(_ enabled: Bool) -> SMAppService.Status {
+        // 先卸載並移除舊版 LaunchAgent plist，改由 macOS 系統設定「登入時打開」標準管理
+        removeLegacyLaunchAgentIfPresent()
+
+        do {
+            if enabled {
+                if SMAppService.mainApp.status == .enabled {
+                    try? SMAppService.mainApp.unregister()
+                }
+                try SMAppService.mainApp.register()
+            } else {
+                if SMAppService.mainApp.status == .enabled {
+                    try SMAppService.mainApp.unregister()
+                }
+            }
+        } catch {
+            fputs("SMAppService error: \(error.localizedDescription)\n", stderr)
         }
+        return SMAppService.mainApp.status
+    }
 
-        let launchAgentsDir = plistURL.deletingLastPathComponent()
-        try? fm.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
+    static func openSystemSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
 
-        // 優先指向 /Applications/QuotaStats.app，否則退回當前執行檔路徑
-        let preferredExec = "/Applications/QuotaStats.app/Contents/MacOS/QuotaStats"
-        let executablePath = fm.isExecutableFile(atPath: preferredExec)
-            ? preferredExec
-            : (Bundle.main.executablePath ?? ProcessInfo.processInfo.arguments[0])
-
-        let plistDict: [String: Any] = [
-            "Label": agentLabel,
-            "AssociatedBundleIdentifiers": [agentLabel],
-            "ProgramArguments": [executablePath],
-            "RunAtLoad": true,
-            "KeepAlive": false,
-            "ProcessType": "Interactive"
-        ]
-
-        if let data = try? PropertyListSerialization.data(fromPropertyList: plistDict, format: .xml, options: 0) {
-            try? data.write(to: plistURL, options: .atomic)
+    static func removeLegacyLaunchAgentIfPresent() {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: legacyPlistURL.path) {
+            let uid = getuid()
+            let bootout = Process()
+            bootout.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+            bootout.arguments = ["bootout", "gui/\(uid)/\(legacyAgentLabel)"]
+            try? bootout.run()
+            bootout.waitUntilExit()
+            try? fm.removeItem(at: legacyPlistURL)
         }
     }
 }
