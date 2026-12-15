@@ -756,7 +756,7 @@ actor ProjectTokenService {
         let stdPath = FileManager.default.fileExists(atPath: resolvedSymlinkPath) ? resolvedSymlinkPath : rawStdPath
 
         // 排除家目錄本身或系統暫存根目錄，避免把整個帳號誤當單一專案
-        if stdPath == "/" || stdPath == home || stdPath == "/tmp" || stdPath == "/private/tmp" || stdPath.hasPrefix("/var/folders/") {
+        if stdPath == "/" || stdPath == home || stdPath == "/tmp" || stdPath == "/private/tmp" || stdPath == "/var/empty" || stdPath.hasPrefix("/var/folders/") || stdPath.hasPrefix("/private/var/folders/") {
             return unassignedIdentity
         }
 

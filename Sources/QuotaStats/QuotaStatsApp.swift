@@ -14,6 +14,25 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
 
     static func main() {
         let args = CommandLine.arguments
+        if args.contains("--export-daily-json") {
+            Task {
+                let records = await ProjectTokenService.shared.fetchDailyProjectRecords(days: 30)
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                encoder.outputFormatting = [.sortedKeys]
+                if let data = try? encoder.encode(records),
+                   let jsonStr = String(data: data, encoding: .utf8) {
+                    print(jsonStr)
+                    exit(0)
+                } else {
+                    fputs("[]\n", stderr)
+                    exit(1)
+                }
+            }
+            RunLoop.main.run()
+            return
+        }
+
         if let idx = args.firstIndex(of: "--render-demo-docs"), idx + 1 < args.count {
             let outPath = args[idx + 1]
             let app = NSApplication.shared

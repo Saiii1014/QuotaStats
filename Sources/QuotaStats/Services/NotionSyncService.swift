@@ -475,13 +475,21 @@ actor NotionSyncService {
                 let rawShare = Double(rec.totalTokens) / Double(dayGrandTotal)
                 let roundedShare = (rawShare * 10000.0).rounded() / 10000.0
 
+                let maskedProjectId: String = {
+                    let homeLower = CLIResolver.homeDirectory.lowercased()
+                    if rec.projectId.hasPrefix(homeLower + "/") {
+                        return "~/" + String(rec.projectId.dropFirst(homeLower.count + 1))
+                    }
+                    return rec.projectId
+                }()
+
                 let syncKey: String
                 let titleText: String
                 if let dev = activeDeviceLabel {
-                    syncKey = "\(rec.dateString)::\(rec.projectId)::\(dev.lowercased())"
+                    syncKey = "\(rec.dateString)::\(maskedProjectId)::\(dev.lowercased())"
                     titleText = "\(rec.projectName) · \(rec.dateString) (\(dev))"
                 } else {
-                    syncKey = "\(rec.dateString)::\(rec.projectId)"
+                    syncKey = "\(rec.dateString)::\(maskedProjectId)"
                     titleText = "\(rec.projectName) · \(rec.dateString)"
                 }
 
