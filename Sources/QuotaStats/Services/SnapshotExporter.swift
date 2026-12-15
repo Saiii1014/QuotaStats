@@ -280,6 +280,8 @@ enum SnapshotExporter {
             lastSyncedRowCount: 5,
             totalTrackedRows: 34
         )
+        store.agyCLIHealth = CLIToolHealthStatus(phase: .installed(version: "v1.5.31", path: "~/.local/bin/agy"))
+        store.codexCLIHealth = CLIToolHealthStatus(phase: .installed(version: "v0.177.4", path: "~/.local/bin/codex"))
         return store
     }
 
@@ -723,6 +725,8 @@ enum SnapshotExporter {
             errorMessage: nil,
             updatedAt: now.addingTimeInterval(-25)
         )
+        store.agyCLIHealth = CLIToolHealthStatus(phase: .installed(version: "v1.5.31", path: "~/.local/bin/agy"))
+        store.codexCLIHealth = CLIToolHealthStatus(phase: .installed(version: "v0.177.4", path: "~/.local/bin/codex"))
         return store
     }
 
@@ -741,13 +745,15 @@ enum SnapshotExporter {
             lifetimeTokens: nil,
             streakDays: nil,
             isFromOfflineCache: true,
-            errorMessage: "codex 尚未登入或憑證已過期，請重新登入帳號",
+            errorMessage: "codex 尚未登入或憑證已過期，請點擊右側一鍵登入帳號",
+            recoveryKind: .authRequired,
             updatedAt: now
         )
         store.antigravity = AntigravitySnapshot(
             groups: [],
             isFromOfflineCache: true,
-            errorMessage: "agy 尚未登入或網路連線中斷，請檢查認證狀態",
+            errorMessage: "本機尚未安裝必要元件 Antigravity CLI (agy)",
+            recoveryKind: .missingBinary,
             updatedAt: now
         )
         store.grokBot = GrokBotSnapshot(

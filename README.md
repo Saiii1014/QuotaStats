@@ -21,6 +21,9 @@
   - **智慧短板優先**：自動在各平台的「5 小時限額」、「每週限額」與多模型池中取**剩餘最低（最吃緊）**的百分比顯示，快撞牆前絕不漏看。
   - **平時隱形、危時亮燈**：額度充足（`> 25%`）時自動適應深淺色桌布維持 macOS 原生黑白單色；跌破 `25%` 轉為琥珀黃、跌破 `10%` 轉為警示紅。
   - **三種樣式即時切換**：支援「雙行標籤＋迷你進度條」、「極簡雙行百分比（最省筆電瀏海空間）」與「迷你圓環＋百分比」。
+- **開箱零漏裝：必要 CLI 元件（`agy` / `codex`）全自動偵測與補齊**
+  - **雙重自動安裝保障**：不論是執行一行安裝指令（`install.sh`）還是直接雙擊開啟 `QuotaStats.app`，系統都會自動檢查本機是否已具備支援額度查詢的 **`Antigravity CLI (agy v1.5.22+)`** 與 **`Codex CLI (codex)`**；若同事只裝了桌面版 `Antigravity.app` 而未裝 CLI，會自動在背景下載安裝官方套件並直接共用本機登入憑證，開箱即顯示額度！
+  - **全域路徑探索與一鍵登入**：自動相容 `~/.local/bin`、Homebrew、`nvm`、`fnm`、`Volta`、`Bun`、`pnpm`、`mise` 與 `asdf` 等所有常見開發環境路徑；若同事尚未登入帳號，面板內提供 **「一鍵登入」** 按鈕直接開啟瀏覽器完成 OAuth 授權並在登入後自動刷新額度。
 - **選單列滿載突圍：智慧「黑瀏海動態島 ／ 可拖曳微膠囊 HUD」＋ `⌥⌘Q` 全域快捷鍵**
   - **遮擋自動偵測補位**：MacBook 選單列圖示太多被黑瀏海（Notch）吞沒看不見時，系統會自動偵測並於**黑瀏海正下緣無縫浮出一體化純黑動態島**；當選單列恢復足夠空間時自動收起不重複（偏好設定亦可切為「永遠常駐顯示動態島」，主動隱藏右上角圖示把寶貴系統列讓給其他軟體）。
   - **自由拖曳與磁吸歸位**：按住動態島即可拖離瀏海，自動變身為四邊圓角微膠囊自由擺放至雙螢幕任意角落並自動記憶座標；拖回黑瀏海附近（或點右鍵「貼回黑瀏海正下方」）即自動磁吸歸位。
@@ -57,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/Saiii1014/QuotaStats/main/scripts/i
 
 ### 方式二：手動從 GitHub Releases 下載 `.zip`
 
-1. 前往 [**Releases 頁面**](https://github.com/Saiii1014/QuotaStats/releases/latest) 下載 `QuotaStats-v1.4.0-macos-universal.zip`。
+1. 前往 [**Releases 頁面**](https://github.com/Saiii1014/QuotaStats/releases/latest) 下載 `QuotaStats-v1.5.0-macos-universal.zip`。
 2. 解壓縮後將 `QuotaStats.app` 拖曳至 `/Applications`（應用程式）資料夾。
 3. 由於本工具為內部／開源免費發佈（未經 Apple 付費公證），首次開啟前請於終端機執行一次以下指令移除下載隔離標籤，即可正常雙擊啟動：
    ```bash
@@ -69,9 +72,7 @@ curl -fsSL https://raw.githubusercontent.com/Saiii1014/QuotaStats/main/scripts/i
 ## 前置需求
 
 - **macOS 14.0 (Sonoma)** 或更新版本（Apple Silicon / Intel 皆支援）。
-- 本機已安裝並登入 **Codex CLI**（`codex`）及／或 **Antigravity CLI**（`agy`）：
-  - 工具會自動搜尋 `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin` 與系統 `PATH`。
-  - 若某一方尚未登入，面板內會提供一鍵複製 `codex login` 或 `agy login` 的快速恢復按鈕。
+- **免手動預裝 CLI**：`install.sh` 與 `QuotaStats.app` 皆內建官方 **`agy`（Antigravity CLI）** 與 **`codex`（OpenAI Codex CLI）** 自動補齊與更新機制（若您已在桌面版 `Antigravity.app` 登入 Google 帳號，自動補齊 `agy` 後即會直接共用憑證免重複登入；尚未登入時亦可直接點擊面板內的「一鍵登入」按鈕）。
 
 ---
 

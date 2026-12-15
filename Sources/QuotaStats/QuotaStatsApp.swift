@@ -478,7 +478,8 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
         curl -fsSL https://raw.githubusercontent.com/Saiii1014/QuotaStats/main/scripts/install.sh | zsh
 
         ----------------------------------------------------------------
-        • 安裝後將自動常駐於螢幕右上角 Menu Bar（並排顯示 CDX · AGY · GRK 即時剩餘額度）；若選單列過滿被黑瀏海擠掉，會自動於黑瀏海正下緣浮出「一體化動態島 HUD」。
+        • 安裝腳本與 App 內建「必要元件自動補齊」：即使電腦只裝了桌面版 Antigravity.app 而未裝 CLI，也會自動幫您補齊官方 agy 與 codex 元件並共用登入憑證！
+        • 安裝後常駐於右上角 Menu Bar（CDX · AGY · GRK）；若選單列過滿被黑瀏海擠掉，會自動於黑瀏海正下緣浮出「一體化動態島 HUD」。
         • 左鍵點擊（或按全域快捷鍵 ⌥⌘Q）可檢視 5 小時／每週回血倒數、超速預警與各專案 Token 消耗排行（⌘1 / ⌘2 切換）。
         • GitHub 專案與手動下載頁：https://github.com/Saiii1014/QuotaStats
         """

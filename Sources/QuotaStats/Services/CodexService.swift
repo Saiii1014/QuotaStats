@@ -195,7 +195,7 @@ enum CodexService {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: codexPath)
                 process.arguments = ["app-server", "--stdio"]
-                process.environment = CLIResolver.enrichedEnvironment()
+                process.environment = CLIResolver.enrichedEnvironment(preferredExecutablePath: codexPath)
                 process.currentDirectoryURL = URL(fileURLWithPath: CLIResolver.homeDirectory, isDirectory: true)
 
                 let stdinPipe = Pipe()

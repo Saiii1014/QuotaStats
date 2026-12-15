@@ -20,6 +20,8 @@ final class QuotaStore: ObservableObject {
     @Published var notionStatus: NotionSyncStatus = NotionSyncStatus()
     @Published var isMenuBarCurrentlyOccluded: Bool = false
     @Published var isHUDUndocked: Bool = false
+    @Published var agyCLIHealth: CLIToolHealthStatus = CLIToolHealthStatus()
+    @Published var codexCLIHealth: CLIToolHealthStatus = CLIToolHealthStatus()
 
     @Published var hideUnconfiguredNotionBanner: Bool {
         didSet {
@@ -120,6 +122,15 @@ final class QuotaStore: ObservableObject {
         }
     }
 
+    @Published var autoInstallMissingCLIs: Bool {
+        didSet {
+            defaults.set(autoInstallMissingCLIs, forKey: Keys.autoInstallMissingCLIs)
+            if autoInstallMissingCLIs {
+                Task { await autoBootstrapMissingToolsIfNeeded() }
+            }
+        }
+    }
+
     var onMenuBarAppearanceChanged: (() -> Void)?
     var onResetHUDPositionRequested: (() -> Void)?
 
@@ -132,6 +143,8 @@ final class QuotaStore: ObservableObject {
     private var clockTimer: Timer?
     private var sessionWatcher: SessionFileWatcher?
     private var wakeObserver: NSObjectProtocol?
+    private var autoBootstrapAttemptedInSession: Set<ManagedCLITool> = []
+    private var postLoginWatchTask: Task<Void, Never>?
     private let isMockMode: Bool
 
     private enum Keys {
@@ -148,6 +161,7 @@ final class QuotaStore: ObservableObject {
         static let hideUnconfiguredNotionBanner = "qs.hideUnconfiguredNotionBanner"
         static let floatingHUDMode = "qs.floatingHUDMode"
         static let globalHotKeyEnabled = "qs.globalHotKeyEnabled"
+        static let autoInstallMissingCLIs = "qs.autoInstallMissingCLIs"
     }
 
     // MARK: - 初始化
@@ -173,6 +187,7 @@ final class QuotaStore: ObservableObject {
         self.hideUnconfiguredNotionBanner = defaults.object(forKey: Keys.hideUnconfiguredNotionBanner) as? Bool ?? false
         self.floatingHUDMode = FloatingHUDMode(rawValue: defaults.string(forKey: Keys.floatingHUDMode) ?? "") ?? .autoWhenOccluded
         self.globalHotKeyEnabled = defaults.object(forKey: Keys.globalHotKeyEnabled) as? Bool ?? true
+        self.autoInstallMissingCLIs = defaults.object(forKey: Keys.autoInstallMissingCLIs) as? Bool ?? true
         self.launchAtLogin = LaunchAtLoginManager.isEnabled
 
         if !mockMode {
@@ -182,6 +197,7 @@ final class QuotaStore: ObservableObject {
             if notificationsEnabled {
                 notificationManager.requestAuthorizationIfNeeded()
             }
+            Task { await refreshCLIHealthStatuses() }
         }
     }
 
@@ -309,9 +325,11 @@ final class QuotaStore: ObservableObject {
         case .success(let snap):
             self.codex = snap
         case .failure(let err):
+            let kind = (err as? CLIExecutionError)?.recoveryKind ?? .generalError
             if var existing = self.codex {
                 existing.isFromOfflineCache = true
                 existing.errorMessage = err.localizedDescription
+                existing.recoveryKind = kind
                 self.codex = existing
             } else {
                 self.codex = CodexSnapshot(
@@ -326,6 +344,7 @@ final class QuotaStore: ObservableObject {
                     streakDays: nil,
                     isFromOfflineCache: true,
                     errorMessage: err.localizedDescription,
+                    recoveryKind: kind,
                     updatedAt: Date()
                 )
             }
@@ -335,15 +354,18 @@ final class QuotaStore: ObservableObject {
         case .success(let snap):
             self.antigravity = snap
         case .failure(let err):
+            let kind = (err as? CLIExecutionError)?.recoveryKind ?? .generalError
             if var existing = self.antigravity {
                 existing.isFromOfflineCache = true
                 existing.errorMessage = err.localizedDescription
+                existing.recoveryKind = kind
                 self.antigravity = existing
             } else {
                 self.antigravity = AntigravitySnapshot(
                     groups: [],
                     isFromOfflineCache: true,
                     errorMessage: err.localizedDescription,
+                    recoveryKind: kind,
                     updatedAt: Date()
                 )
             }
@@ -359,6 +381,8 @@ final class QuotaStore: ObservableObject {
             notificationsEnabled: self.notificationsEnabled
         )
         onMenuBarAppearanceChanged?()
+        await refreshCLIHealthStatuses()
+        await autoBootstrapMissingToolsIfNeeded()
         await syncNotionIfDue()
     }
 
@@ -455,6 +479,106 @@ final class QuotaStore: ObservableObject {
         )
         if let data = try? JSONEncoder().encode(cache) {
             try? data.write(to: Self.cacheFileURL, options: .atomic)
+        }
+    }
+
+    // MARK: - 必要 CLI 元件自動補齊與一鍵登入
+
+    func refreshCLIHealthStatuses() async {
+        guard !isMockMode else { return }
+        async let agyProbe = DependencyBootstrapService.shared.probeHealth(for: .agy)
+        async let codexProbe = DependencyBootstrapService.shared.probeHealth(for: .codex)
+        let (aStatus, cStatus) = await (agyProbe, codexProbe)
+        if !agyCLIHealth.isInstalling {
+            self.agyCLIHealth = aStatus
+        }
+        if !codexCLIHealth.isInstalling {
+            self.codexCLIHealth = cStatus
+        }
+    }
+
+    private func autoBootstrapMissingToolsIfNeeded() async {
+        guard !isMockMode, autoInstallMissingCLIs else { return }
+
+        let agyNeedsInstall = (antigravity?.recoveryKind == .missingBinary || antigravity?.recoveryKind == .outdatedBinary)
+            || (agyCLIHealth.phase == .missing)
+        if agyNeedsInstall && !autoBootstrapAttemptedInSession.contains(.agy) && !agyCLIHealth.isInstalling {
+            autoBootstrapAttemptedInSession.insert(.agy)
+            Task { await self.installOrRepairCLI(.agy) }
+        }
+
+        let codexNeedsInstall = (codex?.recoveryKind == .missingBinary || codex?.recoveryKind == .outdatedBinary)
+            || (codexCLIHealth.phase == .missing)
+        if codexNeedsInstall && !autoBootstrapAttemptedInSession.contains(.codex) && !codexCLIHealth.isInstalling {
+            autoBootstrapAttemptedInSession.insert(.codex)
+            Task { await self.installOrRepairCLI(.codex) }
+        }
+    }
+
+    func installOrRepairCLI(_ tool: ManagedCLITool) async {
+        guard !isMockMode else { return }
+        switch tool {
+        case .agy:
+            if agyCLIHealth.isInstalling { return }
+            agyCLIHealth = CLIToolHealthStatus(phase: .installing(detail: "首次下載官方套件約需 20–40 秒，完成後自動讀取額度"))
+        case .codex:
+            if codexCLIHealth.isInstalling { return }
+            codexCLIHealth = CLIToolHealthStatus(phase: .installing(detail: "正在下載並設定官方套件，完成後自動讀取額度"))
+        }
+
+        do {
+            let status = try await DependencyBootstrapService.shared.installOrUpdate(tool: tool)
+            switch tool {
+            case .agy:
+                agyCLIHealth = status
+            case .codex:
+                codexCLIHealth = status
+            }
+            await refreshAll(force: true)
+        } catch {
+            let errMsg = error.localizedDescription
+            switch tool {
+            case .agy:
+                agyCLIHealth = CLIToolHealthStatus(phase: .failed(message: errMsg))
+                if var existing = antigravity {
+                    existing.errorMessage = errMsg
+                    existing.recoveryKind = .missingBinary
+                    antigravity = existing
+                }
+            case .codex:
+                codexCLIHealth = CLIToolHealthStatus(phase: .failed(message: errMsg))
+                if var existing = codex {
+                    existing.errorMessage = errMsg
+                    existing.recoveryKind = .missingBinary
+                    codex = existing
+                }
+            }
+        }
+    }
+
+    func startInteractiveLogin(for tool: ManagedCLITool) {
+        guard !isMockMode else { return }
+        DependencyBootstrapService.launchInteractiveTerminalLogin(for: tool)
+
+        // 背景自動輪詢等待同事完成瀏覽器登入授權，登入成功瞬間自動刷新面板額度
+        postLoginWatchTask?.cancel()
+        postLoginWatchTask = Task { [weak self] in
+            for _ in 0..<24 {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                if Task.isCancelled { return }
+                guard let self else { return }
+                await self.refreshAll(force: true)
+                let resolved: Bool
+                switch tool {
+                case .agy:
+                    resolved = (self.antigravity?.errorMessage == nil) && !(self.antigravity?.groups.isEmpty ?? true)
+                case .codex:
+                    resolved = (self.codex?.errorMessage == nil) && !(self.codex?.buckets.isEmpty ?? true)
+                }
+                if resolved {
+                    return
+                }
+            }
         }
     }
 

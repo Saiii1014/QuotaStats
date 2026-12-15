@@ -189,12 +189,25 @@ struct DashboardPopoverView: View {
                 }
             }
 
-            if let codex = store.codex {
+            if store.codexCLIHealth.isInstalling {
+                let sub: String = {
+                    if case .installing(let detail) = store.codexCLIHealth.phase { return detail }
+                    return "正在下載並設定官方套件，完成後自動讀取額度"
+                }()
+                InlineBootstrapProgressBanner(
+                    title: "正在自動安裝必要元件 Codex CLI (codex)…",
+                    subtitle: sub
+                )
+            } else if let codex = store.codex {
                 if let err = codex.errorMessage, codex.buckets.isEmpty {
-                    InlineRecoveryBanner(message: err, recoveryCommand: "codex login")
+                    cliRecoveryBanner(for: .codex, message: err, kind: codex.recoveryKind)
                 } else {
                     if let err = codex.errorMessage {
-                        InlineRecoveryBanner(message: "離線顯示上次快照（\(err)）", recoveryCommand: "codex login")
+                        cliRecoveryBanner(
+                            for: .codex,
+                            message: "離線顯示上次快照（\(err)）",
+                            kind: codex.recoveryKind
+                        )
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(codex.buckets) { bucket in
@@ -228,12 +241,25 @@ struct DashboardPopoverView: View {
                     .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
             }
 
-            if let agy = store.antigravity {
+            if store.agyCLIHealth.isInstalling {
+                let sub: String = {
+                    if case .installing(let detail) = store.agyCLIHealth.phase { return detail }
+                    return "首次下載官方套件約需 20–40 秒，完成後自動讀取額度"
+                }()
+                InlineBootstrapProgressBanner(
+                    title: "正在自動安裝必要元件 Antigravity CLI (agy)…",
+                    subtitle: sub
+                )
+            } else if let agy = store.antigravity {
                 if let err = agy.errorMessage, agy.groups.isEmpty {
-                    InlineRecoveryBanner(message: err, recoveryCommand: "agy login")
+                    cliRecoveryBanner(for: .agy, message: err, kind: agy.recoveryKind)
                 } else {
                     if let err = agy.errorMessage {
-                        InlineRecoveryBanner(message: "離線顯示上次快照（\(err)）", recoveryCommand: "agy login")
+                        cliRecoveryBanner(
+                            for: .agy,
+                            message: "離線顯示上次快照（\(err)）",
+                            kind: agy.recoveryKind
+                        )
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
@@ -275,6 +301,69 @@ struct DashboardPopoverView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func cliRecoveryBanner(
+        for tool: ManagedCLITool,
+        message: String,
+        kind: CLIRecoveryKind?
+    ) -> some View {
+        let effectiveKind = kind ?? inferRecoveryKind(from: message)
+        switch effectiveKind {
+        case .missingBinary:
+            InlineRecoveryBanner(
+                message: message,
+                recoveryCommand: "",
+                customActionTitle: "一鍵安裝 \(tool.shortBinaryName)",
+                prominentCustomAction: true
+            ) {
+                Task { await store.installOrRepairCLI(tool) }
+            }
+        case .outdatedBinary:
+            InlineRecoveryBanner(
+                message: message,
+                recoveryCommand: "",
+                customActionTitle: "一鍵更新 \(tool.shortBinaryName)",
+                prominentCustomAction: true
+            ) {
+                Task { await store.installOrRepairCLI(tool) }
+            }
+        case .authRequired:
+            InlineRecoveryBanner(
+                message: message,
+                recoveryCommand: tool.loginCommand,
+                customActionTitle: "一鍵登入",
+                prominentCustomAction: true,
+                showCopyFallback: true
+            ) {
+                store.startInteractiveLogin(for: tool)
+            }
+        case .generalError:
+            InlineRecoveryBanner(
+                message: message,
+                recoveryCommand: tool.loginCommand,
+                customActionTitle: "立即重試",
+                prominentCustomAction: false,
+                showCopyFallback: true
+            ) {
+                Task { await store.refreshAll(force: true) }
+            }
+        }
+    }
+
+    private func inferRecoveryKind(from message: String) -> CLIRecoveryKind {
+        let lower = message.lowercased()
+        if lower.contains("尚未安裝") || lower.contains("找不到") || lower.contains("安裝") {
+            return .missingBinary
+        }
+        if lower.contains("過舊") || lower.contains("unknown command") {
+            return .outdatedBinary
+        }
+        if lower.contains("登入") || lower.contains("sign in") || lower.contains("login") {
+            return .authRequired
+        }
+        return .generalError
     }
 
     // MARK: - Grok Bot 儀表區
@@ -362,7 +451,7 @@ struct DashboardPopoverView: View {
     private var footerBar: some View {
         HStack(spacing: 10) {
             if store.showingSettings {
-                Text("QuotaStats v1.4")
+                Text("QuotaStats v1.5")
                     .font(.system(size: 10.5, weight: .medium))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -711,6 +800,13 @@ struct SettingsInlineView: View {
                 .fill(QuotaPalette.hairline(isDark: isDark))
                 .frame(height: 1)
 
+            // 3b. 必要 CLI 程式自動安裝與健康檢查
+            cliDependenciesSettingsSection
+
+            Rectangle()
+                .fill(QuotaPalette.hairline(isDark: isDark))
+                .frame(height: 1)
+
             // 4. Notion 專案排行同步整合
             notionSettingsSection
 
@@ -740,6 +836,7 @@ struct SettingsInlineView: View {
         .padding(.horizontal, 15)
         .padding(.vertical, 12)
         .onAppear {
+            Task { await store.refreshCLIHealthStatuses() }
             if let cfg = store.notionConfig {
                 draftAutoInterval = cfg.autoSyncInterval
                 draftIncludeUnassigned = cfg.includeUnassigned
@@ -752,6 +849,117 @@ struct SettingsInlineView: View {
                 store.focusNotionInSettings = false
             }
         }
+    }
+
+    // MARK: - 必要 CLI 元件自動補齊與健康檢查分區
+
+    private var cliDependenciesSettingsSection: some View {
+        VStack(alignment: .leading, spacing: 6.5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("必要 CLI 元件自動補齊")
+                    .font(.system(size: 12.5, weight: .semibold))
+
+                Spacer()
+
+                Button {
+                    Task { await store.refreshCLIHealthStatuses() }
+                } label: {
+                    Text("重新檢測")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+                }
+                .buttonStyle(.plain)
+            }
+
+            Toggle(isOn: $store.autoInstallMissingCLIs) {
+                Text("缺少 agy / codex 時自動下載安裝官方套件")
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .toggleStyle(VernierCheckboxStyle(isDark: isDark))
+
+            VStack(alignment: .leading, spacing: 4.5) {
+                cliHealthRow(tool: .agy, status: store.agyCLIHealth)
+                cliHealthRow(tool: .codex, status: store.codexCLIHealth)
+            }
+            .padding(.top, 1)
+        }
+    }
+
+    @ViewBuilder
+    private func cliHealthRow(tool: ManagedCLITool, status: CLIToolHealthStatus) -> some View {
+        HStack(alignment: .center, spacing: 6) {
+            Text(tool.displayName)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(QuotaPalette.mutedText(isDark: isDark))
+
+            Spacer(minLength: 6)
+
+            switch status.phase {
+            case .checking:
+                Text("檢測中…")
+                    .font(.system(size: 10.5, weight: .regular))
+                    .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
+
+            case .installed(let version, let path):
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(QuotaPalette.healthyFill(isDark: isDark))
+                        .frame(width: 5.5, height: 5.5)
+                    Text("已就緒 \(version)")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(QuotaPalette.accentBadgeText(isDark: isDark))
+                }
+                .help("執行檔位置：\(path)")
+
+            case .outdated(let version, _):
+                HStack(spacing: 6) {
+                    Text("過舊 (\(version))")
+                        .font(.system(size: 10, weight: .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(QuotaPalette.warningFill(isDark: isDark))
+                    miniInstallButton(title: "一鍵更新", tool: tool)
+                }
+
+            case .missing:
+                HStack(spacing: 6) {
+                    Text("尚未安裝")
+                        .font(.system(size: 10, weight: .regular))
+                        .foregroundStyle(QuotaPalette.warningFill(isDark: isDark))
+                    miniInstallButton(title: "一鍵安裝", tool: tool)
+                }
+
+            case .installing:
+                Text("正在下載安裝…")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(QuotaPalette.accentBadgeText(isDark: isDark))
+
+            case .failed:
+                HStack(spacing: 6) {
+                    Text("安裝失敗")
+                        .font(.system(size: 10, weight: .regular))
+                        .foregroundStyle(QuotaPalette.warningFill(isDark: isDark))
+                    miniInstallButton(title: "重試安裝", tool: tool)
+                }
+            }
+        }
+    }
+
+    private func miniInstallButton(title: String, tool: ManagedCLITool) -> some View {
+        Button {
+            Task { await store.installOrRepairCLI(tool) }
+        } label: {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(QuotaPalette.accentBadgeText(isDark: isDark))
+                .padding(.horizontal, 6.5)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.22 : 0.14))
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Notion 專案排行同步設定分區

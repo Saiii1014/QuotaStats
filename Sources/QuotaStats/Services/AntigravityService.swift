@@ -38,7 +38,11 @@ enum AntigravityService {
 
         // 過濾可能混入前綴的終端控制字元，定位第一個 '{'
         guard let jsonStart = data.firstIndex(of: UInt8(ascii: "{")) else {
-            throw CLIExecutionError.invalidOutput("agy usage 未回傳有效 JSON（請執行 agy login 檢查登入狀態）")
+            let rawText = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if rawText.localizedCaseInsensitiveContains("unknown") || rawText.localizedCaseInsensitiveContains("usage:") {
+                throw CLIExecutionError.outdatedBinary("agy", "當前版本尚未支援 agy usage --json")
+            }
+            throw CLIExecutionError.invalidOutput("agy 尚未登入帳號，請點擊右側一鍵登入")
         }
         let cleanData = data.subdata(in: jsonStart..<data.count)
 

@@ -188,6 +188,54 @@ struct LocalSessionTokenStats: Codable, Equatable {
     }
 }
 
+enum CLIRecoveryKind: String, Codable, Equatable {
+    case missingBinary = "missing_binary"
+    case outdatedBinary = "outdated_binary"
+    case authRequired = "auth_required"
+    case generalError = "general_error"
+}
+
+enum ManagedCLITool: String, CaseIterable, Codable, Identifiable {
+    case agy = "agy"
+    case codex = "codex"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .agy: return "Antigravity CLI (agy)"
+        case .codex: return "Codex CLI (codex)"
+        }
+    }
+
+    var shortBinaryName: String { rawValue }
+
+    var loginCommand: String { "\(rawValue) login" }
+}
+
+struct CLIToolHealthStatus: Equatable {
+    enum Phase: Equatable {
+        case checking
+        case installed(version: String, path: String)
+        case outdated(version: String, path: String)
+        case missing
+        case installing(detail: String)
+        case failed(message: String)
+    }
+
+    var phase: Phase = .checking
+
+    var isInstalling: Bool {
+        if case .installing = phase { return true }
+        return false
+    }
+
+    var isReady: Bool {
+        if case .installed = phase { return true }
+        return false
+    }
+}
+
 struct CodexSnapshot: Codable, Equatable {
     var planType: String
     var buckets: [QuotaWindowBucket]
@@ -200,6 +248,7 @@ struct CodexSnapshot: Codable, Equatable {
     var streakDays: Int?
     var isFromOfflineCache: Bool
     var errorMessage: String?
+    var recoveryKind: CLIRecoveryKind? = nil
     var updatedAt: Date
 
     func bottleneckBucket(scope: CodexBottleneckScope) -> QuotaWindowBucket? {
@@ -235,6 +284,7 @@ struct AntigravitySnapshot: Codable, Equatable {
     var groups: [AntigravityGroupSnapshot]
     var isFromOfflineCache: Bool
     var errorMessage: String?
+    var recoveryKind: CLIRecoveryKind? = nil
     var updatedAt: Date
 
     func bottleneckBucket(scope: AgyBottleneckScope) -> QuotaWindowBucket? {

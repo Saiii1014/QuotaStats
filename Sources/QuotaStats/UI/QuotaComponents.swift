@@ -305,12 +305,61 @@ struct SkeletonMeterRow: View {
     }
 }
 
+// MARK: - 內聯必要 CLI 自動安裝進度列（青翠語意色、零彈窗打擾）
+
+struct InlineBootstrapProgressBanner: View {
+    let title: String
+    let subtitle: String
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var spinning = false
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(QuotaPalette.healthyFill(isDark: isDark))
+                .rotationEffect(.degrees(spinning ? 360 : 0))
+                .animation(.linear(duration: 1.0).repeatForever(autoreverses: false), value: spinning)
+
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.13 : 0.10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(QuotaPalette.healthyFill(isDark: isDark).opacity(0.28), lineWidth: 1)
+                )
+        )
+        .onAppear {
+            spinning = true
+        }
+    }
+}
+
 // MARK: - 內聯錯誤與一鍵恢復列（零 Modal 打擾）
 
 struct InlineRecoveryBanner: View {
     let message: String
     let recoveryCommand: String
     var customActionTitle: String? = nil
+    var prominentCustomAction: Bool = false
+    var showCopyFallback: Bool = false
     var customAction: (() -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
     @State private var copied = false
@@ -332,18 +381,56 @@ struct InlineRecoveryBanner: View {
             Spacer(minLength: 4)
 
             if let customActionTitle, let customAction {
-                Button(action: customAction) {
-                    Text(customActionTitle)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(QuotaPalette.badgeBackground(isDark: isDark))
-                        )
+                HStack(spacing: 5) {
+                    Button(action: customAction) {
+                        Text(customActionTitle)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(
+                                prominentCustomAction
+                                    ? QuotaPalette.accentBadgeText(isDark: isDark)
+                                    : Color.primary
+                            )
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .fill(
+                                        prominentCustomAction
+                                            ? QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.24 : 0.16)
+                                            : QuotaPalette.badgeBackground(isDark: isDark)
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(customActionTitle)
+
+                    if showCopyFallback && !recoveryCommand.isEmpty {
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(recoveryCommand, forType: .string)
+                            copied = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                                copied = false
+                            }
+                        } label: {
+                            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(
+                                    copied
+                                        ? QuotaPalette.healthyFill(isDark: isDark)
+                                        : QuotaPalette.mutedText(isDark: isDark)
+                                )
+                                .frame(width: 22, height: 22)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(QuotaPalette.badgeBackground(isDark: isDark))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .help("複製指令：\(recoveryCommand)")
+                        .accessibilityLabel("複製指令 \(recoveryCommand)")
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(customActionTitle)
             } else {
                 Button {
                     NSPasteboard.general.clearContents()
