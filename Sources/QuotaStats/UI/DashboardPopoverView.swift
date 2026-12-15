@@ -362,7 +362,7 @@ struct DashboardPopoverView: View {
     private var footerBar: some View {
         HStack(spacing: 10) {
             if store.showingSettings {
-                Text("QuotaStats v1.3.1")
+                Text("QuotaStats v1.4")
                     .font(.system(size: 10.5, weight: .medium))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -520,6 +520,75 @@ struct SettingsInlineView: View {
                         .padding(.leading, 19)
                 }
                 .padding(.top, 3)
+            }
+
+            Rectangle()
+                .fill(QuotaPalette.hairline(isDark: isDark))
+                .frame(height: 1)
+
+            // 1b. 選單列滿載突圍：黑瀏海動態島／懸浮微膠囊 HUD 與全域快捷鍵
+            VStack(alignment: .leading, spacing: 6.5) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("選單列滿載補位（瀏海動態島）")
+                        .font(.system(size: 12.5, weight: .semibold))
+
+                    Spacer()
+
+                    if store.isHUDUndocked {
+                        Button {
+                            store.onResetHUDPositionRequested?()
+                        } label: {
+                            Text("貼回瀏海正下方")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(QuotaPalette.accentBadgeText(isDark: isDark))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(QuotaPalette.healthyFill(isDark: isDark).opacity(isDark ? 0.20 : 0.14))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    } else if store.isMenuBarCurrentlyOccluded && store.floatingHUDMode == .autoWhenOccluded {
+                        MetricTagBadge(text: "已自動浮出補位", prominent: true)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(FloatingHUDMode.allCases) { mode in
+                        let selected = (store.floatingHUDMode == mode)
+                        Button {
+                            store.floatingHUDMode = mode
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(
+                                        selected
+                                            ? QuotaPalette.healthyFill(isDark: isDark)
+                                            : QuotaPalette.subtleText(isDark: isDark)
+                                    )
+                                Text(mode.displayName)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.primary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+
+                Toggle(isOn: $store.globalHotKeyEnabled) {
+                    Text("啟用 ⌥⌘Q 全域快捷鍵隨時開關面板")
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .toggleStyle(VernierCheckboxStyle(isDark: isDark))
+                .padding(.top, 2)
+
+                Text("按住動態島可自由拖曳至雙螢幕任意處；按住 ⌥ Option 可穿透點擊底層視窗。")
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(QuotaPalette.subtleText(isDark: isDark))
             }
 
             Rectangle()

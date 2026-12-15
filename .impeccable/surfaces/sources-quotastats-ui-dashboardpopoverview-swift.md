@@ -2,12 +2,12 @@
 version: 1
 slug: "sources-quotastats-ui-dashboardpopoverview-swift"
 primary_target: "Sources/QuotaStats/UI/DashboardPopoverView.swift"
-related_targets: ["Sources/QuotaStats/UI/StatusBarRenderer.swift","Sources/QuotaStats/UI/ProjectLeaderboardView.swift"]
+related_targets: ["Sources/QuotaStats/UI/StatusBarRenderer.swift","Sources/QuotaStats/UI/NotchHUDWindowController.swift","Sources/QuotaStats/UI/ProjectLeaderboardView.swift"]
 ---
 
 # QuotaStats Menu Bar & Dashboard Surface Brief
 
-- **Scope:** macOS Menu Bar Status Item (`Sources/QuotaStats/UI/StatusBarRenderer.swift`)、Popover 儀表板主面板 (`Sources/QuotaStats/UI/DashboardPopoverView.swift`) 與跨平台專案排行視圖 (`Sources/QuotaStats/UI/ProjectLeaderboardView.swift`)
+- **Scope:** macOS Menu Bar Status Item (`Sources/QuotaStats/UI/StatusBarRenderer.swift`)、黑瀏海下緣動態島／微膠囊 HUD (`Sources/QuotaStats/UI/NotchHUDWindowController.swift`)、Popover 儀表板主面板 (`Sources/QuotaStats/UI/DashboardPopoverView.swift`) 與跨平台專案排行視圖 (`Sources/QuotaStats/UI/ProjectLeaderboardView.swift`)
 - **Visitor Mode:** Operate
 
 ## Audience & Job

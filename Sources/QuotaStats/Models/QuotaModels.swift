@@ -538,6 +538,22 @@ enum MenuBarWidgetStyle: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+enum FloatingHUDMode: String, CaseIterable, Codable, Identifiable {
+    case autoWhenOccluded = "auto_occluded"
+    case alwaysOn = "always_on"
+    case disabled = "disabled"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .autoWhenOccluded: return "智慧補位（選單列滿載被遮擋時自動浮出）"
+        case .alwaysOn: return "永遠常駐顯示瀏海動態島／微膠囊"
+        case .disabled: return "關閉懸浮動態島"
+        }
+    }
+}
+
 enum CodexBottleneckScope: String, CaseIterable, Codable, Identifiable {
     case allLowest = "all_lowest"
     case fiveHourOnly = "5h_only"

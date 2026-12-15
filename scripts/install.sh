@@ -45,4 +45,4 @@ cp -R "$TMP_DIR/extracted/$APP_NAME" "$DEST_DIR/$APP_NAME"
 echo "▸ 正在啟動 QuotaStats..."
 env -i HOME="$HOME" USER="${USER:-$(id -un)}" LOGNAME="${LOGNAME:-$(id -un)}" PATH="/usr/bin:/bin:/usr/sbin:/sbin" open "$DEST_DIR/$APP_NAME"
 
-echo "✓ 安裝完成！請查看螢幕右上角 Menu Bar 的 CDX · AGY 額度指標。"
+echo "✓ 安裝完成！請查看螢幕右上角 Menu Bar（若選單列已滿，將自動於黑瀏海正下緣浮出動態島，亦可隨時按 ⌥⌘Q 開啟面板）。"

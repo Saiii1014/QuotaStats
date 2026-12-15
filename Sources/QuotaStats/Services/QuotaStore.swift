@@ -18,6 +18,8 @@ final class QuotaStore: ObservableObject {
     @Published var projectProviderFilter: ProjectProviderFilter = .all
     @Published var notionConfig: NotionSyncConfig?
     @Published var notionStatus: NotionSyncStatus = NotionSyncStatus()
+    @Published var isMenuBarCurrentlyOccluded: Bool = false
+    @Published var isHUDUndocked: Bool = false
 
     @Published var hideUnconfiguredNotionBanner: Bool {
         didSet {
@@ -104,7 +106,22 @@ final class QuotaStore: ObservableObject {
         }
     }
 
+    @Published var floatingHUDMode: FloatingHUDMode {
+        didSet {
+            defaults.set(floatingHUDMode.rawValue, forKey: Keys.floatingHUDMode)
+            onMenuBarAppearanceChanged?()
+        }
+    }
+
+    @Published var globalHotKeyEnabled: Bool {
+        didSet {
+            defaults.set(globalHotKeyEnabled, forKey: Keys.globalHotKeyEnabled)
+            GlobalHotKeyManager.shared.setEnabled(globalHotKeyEnabled)
+        }
+    }
+
     var onMenuBarAppearanceChanged: (() -> Void)?
+    var onResetHUDPositionRequested: (() -> Void)?
 
     // MARK: - 內部元件
 
@@ -129,6 +146,8 @@ final class QuotaStore: ObservableObject {
         static let showAgyInMenuBar = "qs.showAgyInMenuBar"
         static let showGrokInMenuBar = "qs.showGrokInMenuBar"
         static let hideUnconfiguredNotionBanner = "qs.hideUnconfiguredNotionBanner"
+        static let floatingHUDMode = "qs.floatingHUDMode"
+        static let globalHotKeyEnabled = "qs.globalHotKeyEnabled"
     }
 
     // MARK: - 初始化
@@ -152,6 +171,8 @@ final class QuotaStore: ObservableObject {
         self.refreshIntervalMinutes = [1, 3, 5, 15].contains(savedMins) ? savedMins : 3
         self.projectTimeRange = ProjectTimeRange(rawValue: defaults.string(forKey: Keys.projectTimeRange) ?? "") ?? .sevenDays
         self.hideUnconfiguredNotionBanner = defaults.object(forKey: Keys.hideUnconfiguredNotionBanner) as? Bool ?? false
+        self.floatingHUDMode = FloatingHUDMode(rawValue: defaults.string(forKey: Keys.floatingHUDMode) ?? "") ?? .autoWhenOccluded
+        self.globalHotKeyEnabled = defaults.object(forKey: Keys.globalHotKeyEnabled) as? Bool ?? true
         self.launchAtLogin = LaunchAtLoginManager.isEnabled
 
         if !mockMode {

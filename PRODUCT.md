@@ -16,7 +16,7 @@ delegated: 原生 macOS 獨立應用程式（Swift 6 + AppKit `NSStatusItem` / `
 
 ## Product Purpose
 
-`QuotaStats` 是一款常駐於 macOS 右上角 Menu Bar 的原生 AI 額度與 Token 儀表板工具。
+`QuotaStats` 是一款常駐於 macOS 右上角 Menu Bar（並在選單列被黑瀏海擠滿時自動浮出「黑瀏海下緣一體化動態島 HUD」）的原生 AI 額度與 Token 儀表板工具。
 核心目標：
 1. **不點開即掌握瓶頸**：在系統列以 `Stats.app` 風格緊湊並排顯示 `CDX`、`AGY` 與 `GRK` 的短板剩餘百分比與迷你進度條（設定內可自由勾選要顯示哪些平台），平時保持原生單色低調融入系統列，低於警戒值（≤25% 琥珀黃、≤10% 警示紅）才亮色提醒。
 2. **一秒判讀配速安全**：點開原生毛玻璃面板即可同時檢視 Codex、Antigravity（Gemini 模型池、Claude/GPT 模型池）與 Grok Bot（每週共享限額）的剩餘額度、精確回血倒數，並透過軌道上的「時間基準刻度」直觀比對剩餘額度與剩餘時間（落後刻度時自動推算預計耗盡時間）。
@@ -28,13 +28,13 @@ delegated: 原生 macOS 獨立應用程式（Swift 6 + AppKit `NSStatusItem` / `
 
 ## Operating Context
 
-- 運行於 macOS Menu Bar（支援 MacBook Notch 緊湊寬度限制與深淺色系統外觀自動切換）。
+- 運行於 macOS Menu Bar 與黑瀏海下緣動態島 HUD（支援 MacBook Notch 遮擋自動補位、雙螢幕自由拖曳與深淺色系統外觀自動切換）。
 - 直接對接開發者本機已登入的 `~/.local/bin/codex`（含 `~/.codex/sessions` 本地日誌即時檔案監聽）、`~/.local/bin/agy` CLI 與 `Grok Bot.app` 本地持久快取。
-- 安裝於 `/Applications/QuotaStats.app`，支援登入自動啟動（LaunchAgent）與休眠喚醒自動刷新。
+- 安裝於 `/Applications/QuotaStats.app`，支援系統原生登入自動啟動（`SMAppService.mainApp`）、免輔助權限全域快捷鍵（`⌥⌘Q`）與休眠喚醒自動刷新。
 
 ## Capabilities and Constraints
 
-- **Menu Bar 常駐顯示**：單一緊湊 `NSStatusItem` 預設並排呈現 `CDX`、`AGY` 與 `GRK` 三欄（可於偏好設定自由勾選要顯示哪些平台，各自取該平台所有模型池與 5h/每週視窗中剩餘最低的短板百分比；設定內可切換「雙行微縮＋迷你進度條」、「純雙行數字」、「迷你圓環」三種樣式，亦可鎖定特定模型池）。
+- **Menu Bar 常駐顯示與黑瀏海動態島自動補位（Notch Chin HUD）**：單一緊湊 `NSStatusItem` 預設並排呈現 `CDX`、`AGY` 與 `GRK` 三欄（可於偏好設定自由勾選要顯示哪些平台，各自取該平台所有模型池與 5h/每週視窗中剩餘最低的短板百分比；設定內可切換「雙行微縮＋迷你進度條」、「純雙行數字」、「迷你圓環」三種樣式）。當選單列圖示過滿導致 `NSStatusItem` 被擠入 MacBook 黑瀏海而不可見（`!window.occlusionState.contains(.visible)`）時，自動於黑瀏海正下緣無縫浮出一體化純黑動態島（亦可切換為「永遠常駐顯示動態島」主動讓出系統列空間）；按住動態島可拖離變為四邊圓角微膠囊自由擺放於雙螢幕任意位置（拖回瀏海 `28pt` 內自動磁吸歸位），進入全螢幕影片／簡報時自動隱藏，按住 `⌥ Option` 鍵即轉為 `20%` 半透明供滑鼠穿透點擊底層視窗，並支援 `⌥⌘Q` 全域快捷鍵隨時喚出完整面板。
 - **雙重配速進度軌（Pace-Aware Meter）**：每條進度軌由左至右顯示剩餘額度（0–100%），並標繪當前視窗的「剩餘時間基準刻度」；色棒位於刻度右側代表配速充裕，落後於刻度左側代表超速燃燒並提示預計耗盡時間。
 - **Codex 深度數據**：顯示方案等級（如 `PRO`）、滾動額度剩餘 % 與重置時間、Credits 點數餘額、可用免費重置券數量，以及近 7 日每日 Token 消耗迷你柱狀圖與今日快取命中率明細。
 - **Antigravity 雙池明細**：完整呈現 `Gemini Models` 與 `Claude & GPT Models` 各自的 5 小時滾動限額與每週限額剩餘 %、重置倒數與配速狀態。

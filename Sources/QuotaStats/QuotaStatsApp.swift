@@ -8,9 +8,13 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var store: QuotaStore!
+    private var hudController: NotchHUDWindowController!
     private var appearanceObservation: NSKeyValueObservation?
+    private var occlusionObserver: NSObjectProtocol?
+    private var screenChangeObserver: NSObjectProtocol?
     private var globalClickMonitor: Any?
     private var airDropAnchorWindow: NSWindow?
+    private var fallbackHotKeyAnchorWindow: NSWindow?
 
     static func main() {
         let args = CommandLine.arguments
@@ -124,6 +128,30 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
             self?.updateStatusBarImage()
         }
 
+        // 建立智慧瀏海下緣動態島／微膠囊 HUD 控制器
+        hudController = NotchHUDWindowController(store: store)
+        hudController.onLeftClick = { [weak self] anchorView in
+            self?.togglePopover(anchorView: anchorView)
+        }
+        hudController.onRightClick = { [weak self] anchorView, event in
+            self?.showContextMenuForHUD(on: anchorView, event: event)
+        }
+        hudController.onDragStarted = { [weak self] in
+            if self?.popover.isShown == true {
+                self?.closePopover()
+            }
+        }
+        store.onResetHUDPositionRequested = { [weak self] in
+            self?.hudController.resetToDefaultNotchPosition()
+        }
+
+        // 註冊免輔助權限全域快捷鍵 ⌥⌘Q
+        GlobalHotKeyManager.shared.onToggleRequested = { [weak self] in
+            self?.togglePopoverFromGlobalHotKey()
+        }
+        GlobalHotKeyManager.shared.setEnabled(store.globalHotKeyEnabled)
+
+        setupMenuBarOcclusionMonitors()
         updateStatusBarImage()
 
         DistributedNotificationCenter.default().addObserver(
@@ -147,25 +175,101 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
 
     func applicationWillTerminate(_ notification: Notification) {
         removeGlobalClickMonitor()
+        GlobalHotKeyManager.shared.unregister()
+        if let obs = occlusionObserver { NotificationCenter.default.removeObserver(obs) }
+        if let sObs = screenChangeObserver { NotificationCenter.default.removeObserver(sObs) }
+    }
+
+    private func setupMenuBarOcclusionMonitors() {
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            Task { @MainActor [weak self] in
+                guard let self,
+                      let statusWin = self.statusItem?.button?.window,
+                      let changedWin = note.object as? NSWindow,
+                      changedWin == statusWin else {
+                    return
+                }
+                self.evaluateMenuBarOcclusion()
+            }
+        }
+
+        screenChangeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.scheduleOcclusionRecheck(delay: 0.35)
+            }
+        }
+
+        scheduleOcclusionRecheck(delay: 0.30)
+        scheduleOcclusionRecheck(delay: 1.10)
+    }
+
+    private func scheduleOcclusionRecheck(delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.evaluateMenuBarOcclusion()
+        }
+    }
+
+    private func evaluateMenuBarOcclusion() {
+        guard let statusItem else { return }
+        if store.floatingHUDMode == .alwaysOn {
+            // 永遠常駐動態島模式：主動釋放右上角選單列空間給其他軟體
+            if statusItem.isVisible {
+                statusItem.isVisible = false
+            }
+            hudController.evaluateVisibilityAndLayout(animated: true)
+            return
+        }
+
+        if !statusItem.isVisible {
+            statusItem.isVisible = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                self?.performWindowOcclusionCheck()
+            }
+        } else {
+            performWindowOcclusionCheck()
+        }
+    }
+
+    private func performWindowOcclusionCheck() {
+        guard let win = statusItem?.button?.window else {
+            hudController.updateMenuBarOcclusionState(isOccluded: true)
+            return
+        }
+        let isVisibleInBar = win.occlusionState.contains(.visible) && win.frame.width > 1
+        hudController.updateMenuBarOcclusionState(isOccluded: !isVisibleInBar)
     }
 
     private func updateStatusBarImage() {
-        guard let button = statusItem?.button else { return }
-        let match = button.effectiveAppearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
-        let isDarkBar = (match == .darkAqua || match == .vibrantDark)
+        evaluateMenuBarOcclusion()
 
-        let image = StatusBarRenderer.renderStatusImage(
-            items: store.activeMenuBarSummaries,
-            style: store.menuBarStyle,
-            alwaysColorize: store.alwaysColorizeMenuBar,
-            isDarkMenuBar: isDarkBar
-        )
-        button.image = image
+        if let button = statusItem?.button {
+            let match = button.effectiveAppearance.bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
+            let isDarkBar = (match == .darkAqua || match == .vibrantDark)
+
+            let image = StatusBarRenderer.renderStatusImage(
+                items: store.activeMenuBarSummaries,
+                style: store.menuBarStyle,
+                alwaysColorize: store.alwaysColorizeMenuBar,
+                isDarkMenuBar: isDarkBar
+            )
+            button.image = image
+        }
+
+        hudController?.refreshContentAndFrame(reposition: false, animated: false)
+        scheduleOcclusionRecheck(delay: 0.20)
     }
 
     @objc private func handleStatusBarButtonClick(_ sender: NSStatusBarButton) {
         guard let event = NSApp.currentEvent else {
-            togglePopover(sender)
+            togglePopover(anchorView: sender)
             return
         }
 
@@ -173,20 +277,74 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
         if isRightClick {
             showQuickContextMenu(on: sender)
         } else {
-            togglePopover(sender)
+            togglePopover(anchorView: sender)
         }
     }
 
-    private func togglePopover(_ sender: NSStatusBarButton) {
+    private func togglePopover(anchorView: NSView) {
         if popover.isShown {
             closePopover()
         } else {
-            store.refreshIfStaleOnPopoverOpen()
-            NSApp.activate(ignoringOtherApps: true)
-            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
-            installGlobalClickMonitor()
+            openPopover(anchoredAt: anchorView)
         }
+    }
+
+    private func openPopover(anchoredAt anchorView: NSView) {
+        store.refreshIfStaleOnPopoverOpen()
+        NSApp.activate(ignoringOtherApps: true)
+        popover.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+        installGlobalClickMonitor()
+    }
+
+    private func togglePopoverFromGlobalHotKey() {
+        if popover.isShown {
+            closePopover()
+            return
+        }
+        if hudController.isVisible, let hudAnchor = hudController.anchorView {
+            openPopover(anchoredAt: hudAnchor)
+            return
+        }
+        if let button = statusItem?.button,
+           let win = button.window,
+           win.occlusionState.contains(.visible) {
+            openPopover(anchoredAt: button)
+            return
+        }
+        // 當選單列被遮擋且使用者又手動關閉動態島時，於主螢幕頂部建立隱形錨點彈出面板
+        let anchor = ensureFallbackHotKeyAnchorView()
+        openPopover(anchoredAt: anchor)
+    }
+
+    private func ensureFallbackHotKeyAnchorView() -> NSView {
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        let vis = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let origin: NSPoint
+        if let notch = NotchHUDWindowController.findNotchScreenGeometry() {
+            origin = NSPoint(x: notch.notchMidX - 1, y: notch.notchBottomY - 2)
+        } else {
+            origin = NSPoint(x: vis.maxX - 180, y: vis.maxY - 2)
+        }
+
+        if fallbackHotKeyAnchorWindow == nil {
+            let w = NSWindow(
+                contentRect: NSRect(origin: origin, size: NSSize(width: 2, height: 2)),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.level = .statusBar
+            w.ignoresMouseEvents = true
+            w.isReleasedWhenClosed = false
+            fallbackHotKeyAnchorWindow = w
+        } else {
+            fallbackHotKeyAnchorWindow?.setFrameOrigin(origin)
+        }
+        fallbackHotKeyAnchorWindow?.orderFrontRegardless()
+        return fallbackHotKeyAnchorWindow!.contentView!
     }
 
     private func closePopover() {
@@ -212,12 +370,18 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
         }
     }
 
-    private func showQuickContextMenu(on button: NSStatusBarButton) {
+    private func buildContextMenu(includeSnapBack: Bool) -> NSMenu {
         let menu = NSMenu()
 
         let refreshItem = NSMenuItem(title: "立即同步額度", action: #selector(menuRefreshNow), keyEquivalent: "r")
         refreshItem.target = self
         menu.addItem(refreshItem)
+
+        if includeSnapBack {
+            let snapItem = NSMenuItem(title: "貼回黑瀏海正下方", action: #selector(menuSnapBackToNotch), keyEquivalent: "")
+            snapItem.target = self
+            menu.addItem(snapItem)
+        }
 
         let settingsItem = NSMenuItem(title: "偏好設定…", action: #selector(menuOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
@@ -233,9 +397,23 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
         quitItem.target = self
         menu.addItem(quitItem)
 
+        return menu
+    }
+
+    private func showQuickContextMenu(on button: NSStatusBarButton) {
+        let menu = buildContextMenu(includeSnapBack: false)
         statusItem.menu = menu
         button.performClick(nil)
         statusItem.menu = nil
+    }
+
+    private func showContextMenuForHUD(on view: NSView, event: NSEvent) {
+        let menu = buildContextMenu(includeSnapBack: hudController.hasCustomPosition)
+        NSMenu.popUpContextMenu(menu, with: event, for: view)
+    }
+
+    @objc private func menuSnapBackToNotch() {
+        hudController.resetToDefaultNotchPosition()
     }
 
     @objc private func menuRefreshNow() {
@@ -244,11 +422,15 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
 
     @objc private func menuOpenSettings() {
         store.showingSettings = true
-        if let button = statusItem.button, !popover.isShown {
-            NSApp.activate(ignoringOtherApps: true)
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
-            installGlobalClickMonitor()
+        if !popover.isShown {
+            if hudController.isVisible, let hudAnchor = hudController.anchorView {
+                openPopover(anchoredAt: hudAnchor)
+            } else if let button = statusItem?.button,
+                      button.window?.occlusionState.contains(.visible) == true {
+                openPopover(anchoredAt: button)
+            } else {
+                openPopover(anchoredAt: ensureFallbackHotKeyAnchorView())
+            }
         }
     }
 
@@ -296,8 +478,8 @@ final class QuotaStatsAppDelegate: NSObject, NSApplicationDelegate, NSSharingSer
         curl -fsSL https://raw.githubusercontent.com/Saiii1014/QuotaStats/main/scripts/install.sh | zsh
 
         ----------------------------------------------------------------
-        • 安裝後將自動常駐於螢幕右上角 Menu Bar（並排顯示 CDX · AGY 即時剩餘額度）。
-        • 左鍵點擊可檢視 5 小時／每週回血倒數、超速預警與各專案 Token 消耗排行（⌘1 / ⌘2 切換）。
+        • 安裝後將自動常駐於螢幕右上角 Menu Bar（並排顯示 CDX · AGY · GRK 即時剩餘額度）；若選單列過滿被黑瀏海擠掉，會自動於黑瀏海正下緣浮出「一體化動態島 HUD」。
+        • 左鍵點擊（或按全域快捷鍵 ⌥⌘Q）可檢視 5 小時／每週回血倒數、超速預警與各專案 Token 消耗排行（⌘1 / ⌘2 切換）。
         • GitHub 專案與手動下載頁：https://github.com/Saiii1014/QuotaStats
         """
         try? content.write(to: fileURL, atomically: true, encoding: .utf8)

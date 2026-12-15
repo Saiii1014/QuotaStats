@@ -87,29 +87,6 @@ enum SnapshotExporter {
             updatedAt: now.addingTimeInterval(-8)
         )
 
-        store.grokBot = GrokBotSnapshot(
-            isInstalled: true,
-            isSignedIn: true,
-            planName: "PREMIUM",
-            isTrial: false,
-            isTeamSeat: false,
-            prepaidBalanceCents: 0,
-            buckets: [
-                QuotaWindowBucket(
-                    id: "grokbot-weekly",
-                    label: "每週共享限額",
-                    shortLabel: "7d",
-                    remainingFraction: 0.94,
-                    windowDurationSeconds: 7 * 24 * 3600,
-                    resetDate: now.addingTimeInterval(7 * 24 * 3600 * 0.72)
-                )
-            ],
-            cacheReadAt: now.addingTimeInterval(-420),
-            appVersion: "1.11.1",
-            errorMessage: nil,
-            updatedAt: now.addingTimeInterval(-8)
-        )
-
         store.antigravity = AntigravitySnapshot(
             groups: [
                 AntigravityGroupSnapshot(
@@ -357,6 +334,7 @@ enum SnapshotExporter {
 
         // 4. 渲染內聯偏好設定頁（未綁定表單態與已綁定管理態）與錯誤恢復態
         let settingsStore = makeStressScenarioStore()
+        settingsStore.isMenuBarCurrentlyOccluded = true
         settingsStore.showingSettings = true
         try renderPopoverView(
             DashboardPopoverView(store: settingsStore, solidSnapshotBackground: true)
@@ -522,10 +500,71 @@ enum SnapshotExporter {
             )
         ]
 
+        let hudDockedImg = StatusBarRenderer.renderStatusImage(
+            items: [liveStore.codexMenuSummary, fullHundredAgy, liveStore.grokMenuSummary],
+            style: .barWithText,
+            alwaysColorize: false,
+            isDarkMenuBar: true
+        )
+        let hudCapsuleImg = StatusBarRenderer.renderStatusImage(
+            items: alertStore.activeMenuBarSummaries,
+            style: .compactText,
+            alwaysColorize: false,
+            isDarkMenuBar: true
+        )
+
         let showcaseView = VStack(alignment: .leading, spacing: 10) {
-            Text("QuotaStats 系統列（Menu Bar）多樣式實繪檢視")
+            Text("QuotaStats 系統列與黑瀏海動態島實繪檢視")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white)
+
+            // 新增：選單列滿載突圍 — 黑瀏海下緣一體化動態島 vs 自由拖曳微膠囊 HUD
+            VStack(alignment: .leading, spacing: 4) {
+                Text("選單列滿載補位：黑瀏海動態島（左）與可拖曳微膠囊（右）")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color(white: 0.72))
+
+                ZStack(alignment: .top) {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.16, green: 0.19, blue: 0.24),
+                                    Color(red: 0.11, green: 0.13, blue: 0.17)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
+                    HStack(alignment: .top, spacing: 8) {
+                        // 左：模擬 MacBook 185pt 實體黑瀏海正下緣無縫延伸動態島
+                        VStack(spacing: 0) {
+                            NotchChinShape(earRadius: 4, bottomRadius: 6)
+                                .fill(Color(red: 0.02, green: 0.02, blue: 0.03))
+                                .frame(width: 196, height: 14)
+                                .overlay(
+                                    Circle()
+                                        .fill(Color(red: 0.08, green: 0.10, blue: 0.14))
+                                        .frame(width: 5, height: 5)
+                                )
+                            NotchHUDContentView(renderedImage: hudDockedImg, dockedToNotch: true)
+                                .offset(y: -1)
+                        }
+
+                        Spacer(minLength: 2)
+
+                        // 右：拖離瀏海後的四邊圓角懸浮微膠囊 HUD
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Spacer(minLength: 13)
+                            NotchHUDContentView(renderedImage: hudCapsuleImg, dockedToNotch: false)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+                .frame(height: 46)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
 
             ForEach(rows) { row in
                 VStack(alignment: .leading, spacing: 4) {
@@ -600,7 +639,7 @@ enum SnapshotExporter {
                 totalTokens: 640_000_000,
                 sessionCount: 14
             ),
-            lifetimeTokens: 35_256_540_828,
+            lifetimeTokens: 12_850_000_000,
             streakDays: 6,
             isFromOfflineCache: false,
             errorMessage: nil,
